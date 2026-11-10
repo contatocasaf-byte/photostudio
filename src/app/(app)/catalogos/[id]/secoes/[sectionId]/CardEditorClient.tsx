@@ -249,7 +249,7 @@ export default function CardEditorPage({
     return () => {
       cancelled = true;
     };
-  }, [sectionId, catalogId, variante, ehDestaque, ehImagem]);
+  }, [sectionId, catalogId, variante, ehDestaque, ehImagem, semSeguir]);
 
   async function handleCopyFrom() {
     if (!copySourceId) return;

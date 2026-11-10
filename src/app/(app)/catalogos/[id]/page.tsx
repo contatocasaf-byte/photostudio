@@ -22,6 +22,7 @@ export default async function CatalogDetailPage({ params }: { params: Promise<{ 
   const podeCriarSecoes = temPermissao(access, permissaoParaAcao(tipo, "criar_secoes"));
   const podeEditarSecoes = temPermissao(access, permissaoParaAcao(tipo, "editar_secoes"));
   const podeExcluirSecoes = temPermissao(access, permissaoParaAcao(tipo, "excluir_secoes"));
+  const podeExportarImagens = temPermissao(access, permissaoParaAcao(tipo, "exportar_imagens"));
 
   return (
     <PermissaoGate chave={permissoesDoModulo("catalogos").map((p) => p.chave)}>
@@ -33,6 +34,7 @@ export default async function CatalogDetailPage({ params }: { params: Promise<{ 
         podeCriarSecoes={podeCriarSecoes}
         podeEditarSecoes={podeEditarSecoes}
         podeExcluirSecoes={podeExcluirSecoes}
+        podeExportarImagens={podeExportarImagens}
       />
     </PermissaoGate>
   );

@@ -5,7 +5,6 @@ import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Shape as KonvaSha
 import type Konva from "konva";
 import {
   CARD_FIELD_DEFS,
-  DEFAULT_FONT_FAMILY,
   type CardImageElementConfig,
   type CardShape,
   type CardTextElementConfig,
@@ -19,13 +18,12 @@ import {
   type PageTextElementConfig,
 } from "../../core/pageConfig";
 import { chaveTexto, listarTextosVisiveis } from "../../core/cardElementos";
-import { contornoAtivo, contornoResolvido, margemContornoTexto, tracoDoEstilo, type ContornoCampos } from "../../core/contorno";
+import { contornoAtivo, contornoResolvido, margemContornoTexto, tracoDoEstilo } from "../../core/contorno";
 import { corComOpacidade } from "../../core/cor";
+import { renderTextoCanvas } from "../../core/renderTextoCanvas";
 import { raioEfetivoRetangulo, tracarRetanguloArredondado, tracarTriangulo } from "../../core/formaArredondada";
 import { contornosArredondados, fundosDosCards } from "../../core/fundosDoCard";
 import { resolveCardFieldDisplayText, type PreviewPage } from "../../core/reflow";
-import { drawTextFit } from "@/lib/canvasText";
-import { desenharPrecoDestacado } from "@/lib/precoDestacado";
 import { loadImage } from "@/lib/loadImage";
 import { fitImageOnCanvas, loadImageToCanvas } from "@/lib/fitImageOnCanvas";
 
@@ -80,50 +78,7 @@ export function computeStageSize(paginaLargura: number, paginaAltura: number) {
 // canvas.height sai multiplicado por STAGE_PIXEL_RATIO; quem consome
 // o retorno precisa dividir de volta ao calcular a altura de exibição.
 function renderTextCanvas(text: string, cfg: CardTextElementConfig | PageTextElementConfig, contentScale = 1): HTMLCanvasElement {
-  const maxW = cfg.maxW * contentScale * STAGE_PIXEL_RATIO;
-  const fontSize = cfg.fontSize * contentScale * STAGE_PIXEL_RATIO;
-  // Contorno (só textos de card): folga `m` em volta do bitmap pro traço não ser
-  // cortado; o texto é desenhado em (m, m) e quem usa o canvas desloca -m.
-  const ct = contornoResolvido(cfg as ContornoCampos, contentScale * STAGE_PIXEL_RATIO);
-  const m = margemContornoTexto(cfg as ContornoCampos, contentScale * STAGE_PIXEL_RATIO);
-  const contorno = ct ? { cor: corComOpacidade(ct.cor, ct.opacidade), largura: ct.espessura } : undefined;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(maxW)) + 2 * m;
-  canvas.height = Math.max(1, Math.ceil(cfg.maxLines * fontSize * 1.6)) + 2 * m;
-  const ctx = canvas.getContext("2d")!;
-  // Preço no estilo destacado (só campos de card de preço): R$ e centavos
-  // menores no alto. Sem "R$ x,xx" no texto, cai no desenho normal abaixo.
-  if (
-    "precoEstilo" in cfg &&
-    cfg.precoEstilo === "destacado" &&
-    desenharPrecoDestacado(ctx, text, cfg.fontFamily ?? DEFAULT_FONT_FAMILY, cfg.fontWeight, fontSize, maxW, m, m, cfg.color, cfg.align, 8 * STAGE_PIXEL_RATIO, contorno)
-  ) {
-    return canvas;
-  }
-  // minSize padrão (8) é calibrado pro espaço de desenho normal — aqui
-  // fontSize já veio inflado por STAGE_PIXEL_RATIO, então o piso
-  // precisa acompanhar, senão o fallback de "não coube nem encolhendo"
-  // desenha texto comicamente pequeno (equivalente a uns 4px reais),
-  // fino demais pra renderizar sem corromper glifos estreitos (I/J/T)
-  // — foi o que sobrou de errado depois da correção de resolução do
-  // bitmap: textos longos demais pra caber cain nesse fallback.
-  drawTextFit(
-    ctx,
-    text,
-    cfg.fontFamily ?? DEFAULT_FONT_FAMILY,
-    cfg.fontWeight,
-    fontSize,
-    maxW,
-    m,
-    m,
-    cfg.color,
-    cfg.align,
-    cfg.maxLines,
-    1.15,
-    8 * STAGE_PIXEL_RATIO,
-    contorno
-  );
-  return canvas;
+  return renderTextoCanvas(text, cfg, contentScale, STAGE_PIXEL_RATIO);
 }
 
 // Campo de imagem do cabeçalho/rodapé da página — só leitura (sem

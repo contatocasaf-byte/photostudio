@@ -381,6 +381,7 @@ export default function CatalogDetailPage({
   podeCriarSecoes,
   podeEditarSecoes,
   podeExcluirSecoes,
+  podeExportarImagens,
 }: {
   params: Promise<{ id: string }>;
   podeExcluirPlanilhas: boolean;
@@ -389,6 +390,7 @@ export default function CatalogDetailPage({
   podeCriarSecoes: boolean;
   podeEditarSecoes: boolean;
   podeExcluirSecoes: boolean;
+  podeExportarImagens: boolean;
 }) {
   const { id } = use(params);
 
@@ -614,6 +616,14 @@ export default function CatalogDetailPage({
         >
           Ver catálogo
         </Link>
+        {podeExportarImagens && (
+          <Link
+            href={`/catalogos/${id}/imagens`}
+            className="inline-block text-xs font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900"
+          >
+            Exportar imagens (JPG)
+          </Link>
+        )}
       </div>
 
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
