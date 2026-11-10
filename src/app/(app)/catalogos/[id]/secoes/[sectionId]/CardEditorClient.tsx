@@ -9,6 +9,7 @@ import {
   listCardTemplateVersions,
   listSections,
   saveCardTemplate,
+  type CardTemplateData,
   type CardTemplateVersion,
   type CardVariante,
   type SaveCardTemplateMode,
@@ -98,6 +99,10 @@ export default function CardEditorPage({
 }) {
   const { id: catalogId, sectionId } = use(params);
   const ehDestaque = variante === "destaque";
+  // Card usado na exportação de imagens: começa como cópia do card padrão da seção
+  // e, como o de destaque, fica de fora do "seguir outra seção".
+  const ehImagem = variante === "imagem";
+  const semSeguir = ehDestaque || ehImagem;
 
   const [section, setSection] = useState<Section | null>(null);
   const [loading, setLoading] = useState(true);
@@ -180,12 +185,14 @@ export default function CardEditorPage({
       listCardTemplateVersions(sectionId, variante),
       // Só o card de destaque precisa do catálogo (largura da página, pro tamanho inicial).
       ehDestaque ? getCatalog(catalogId) : Promise.resolve(null),
-    ]).then(([sectionRes, templateRes, sectionsRes, hasItemsRes, versionsRes, catalogRes]) => {
+      // Card de imagem ainda sem versão própria: parte do card padrão da seção.
+      ehImagem ? getCardTemplate(sectionId, "padrao") : Promise.resolve(null),
+    ]).then(([sectionRes, templateRes, sectionsRes, hasItemsRes, versionsRes, catalogRes, padraoRes]) => {
       if (cancelled) return;
       if (sectionRes.error) setError(sectionRes.error);
       else setSection(sectionRes.section ?? null);
-      // O card de destaque não participa do "seguir outra seção".
-      if (!sectionRes.error && !ehDestaque) setFollowSourceId(sectionRes.section?.segue_secao_id ?? null);
+      // Os cards de destaque e de imagem não participam do "seguir outra seção".
+      if (!sectionRes.error && !semSeguir) setFollowSourceId(sectionRes.section?.segue_secao_id ?? null);
 
       if (templateRes.error) setError(templateRes.error);
       else if (!templateRes.template && ehDestaque && catalogRes?.catalog) {
@@ -196,8 +203,8 @@ export default function CardEditorPage({
         setLargura(larguraInicial);
         setAlturaMinima(alturaInicial);
         setLayout(defaultCardLayout(larguraInicial, alturaInicial));
-      } else if (templateRes.template) {
-        const t = templateRes.template;
+      } else if (templateRes.template || padraoRes?.template) {
+        const t = (templateRes.template ?? padraoRes?.template) as CardTemplateData;
         // Mescla por cima dos padrões (mesmo padrão já usado no editor
         // de página) — sem isso, um card-molde salvo com uma versão
         // antiga dos campos (ex.: antes da Parte 6a renomear nome/sku/
@@ -242,14 +249,16 @@ export default function CardEditorPage({
     return () => {
       cancelled = true;
     };
-  }, [sectionId, catalogId, variante, ehDestaque]);
+  }, [sectionId, catalogId, variante, ehDestaque, ehImagem]);
 
   async function handleCopyFrom() {
     if (!copySourceId) return;
     setCopying(true);
     setStatus(null);
     try {
-      const res = await getCardTemplate(copySourceId, variante);
+      let res = await getCardTemplate(copySourceId, variante);
+      // Card de imagem: se a outra seção ainda não tem um, copia o card padrão dela.
+      if (ehImagem && !res.error && !res.template) res = await getCardTemplate(copySourceId, "padrao");
       if (res.error) {
         setStatus(`⚠ ${res.error}`);
         return;
@@ -276,7 +285,7 @@ export default function CardEditorPage({
       // verdade se o Salvar acontecer sem nenhuma edição no meio (ver
       // isFollowDirty); editar qualquer coisa depois de copiar já
       // desfaz essa intenção automaticamente.
-      if (!ehDestaque) setFollowSourceId(copySourceId);
+      if (!semSeguir) setFollowSourceId(copySourceId);
       setCopiedSnapshot(
         snapshotCard({
           layout: merged,
@@ -614,7 +623,7 @@ export default function CardEditorPage({
 
   // Seções que seguem ESTA (ver segue_secao_id) — ao salvar aqui, o
   // usuário pode escolher replicar a mudança pra elas também.
-  const followers = ehDestaque ? [] : otherSections.filter((s) => s.segue_secao_id === sectionId);
+  const followers = semSeguir ? [] : otherSections.filter((s) => s.segue_secao_id === sectionId);
 
   // Estado atual comparado ao que foi copiado/carregado por último
   // (ver copiedSnapshot) — qualquer edição depois disso já invalida o
@@ -778,7 +787,7 @@ export default function CardEditorPage({
         followers.length > 0 && replicarSeguidoras,
         variante
       );
-      setStatus(res.error ? `⚠ ${res.error}` : ehDestaque ? "✔ Card de destaque salvo." : "✔ Card-molde salvo.");
+      setStatus(res.error ? `⚠ ${res.error}` : ehDestaque ? "✔ Card de destaque salvo." : ehImagem ? "✔ Card da imagem salvo." : "✔ Card-molde salvo.");
     } finally {
       setSaving(false);
     }
@@ -786,7 +795,7 @@ export default function CardEditorPage({
 
   if (loading) return <p className="text-sm text-slate-400">Carregando card-molde...</p>;
 
-  const rotuloCard = ehDestaque ? "Card de destaque" : "Card-molde";
+  const rotuloCard = ehDestaque ? "Card de destaque" : ehImagem ? "Card da imagem" : "Card-molde";
 
   return (
     <div>
@@ -846,10 +855,30 @@ export default function CardEditorPage({
           </p>
         </div>
       )}
-      {!ehDestaque && (
+      {ehImagem && (
+        <div className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          <p>
+            🖼 Este card é usado na <b>exportação de imagens</b> (um JPG por produto) dos produtos desta seção. Ele começa como uma cópia do
+            card padrão e fica independente: alterar um não muda o outro.
+          </p>
+          <p className="mt-1">
+            Na imagem, o card é ajustado automaticamente à área útil da página da imagem (página menos margens), mantendo as proporções.
+          </p>
+          <p className="mt-1">
+            <Link href={`/catalogos/${catalogId}/secoes/${sectionId}`} className="underline hover:text-sky-700">
+              Ir para o card padrão
+            </Link>
+          </p>
+        </div>
+      )}
+      {!ehDestaque && !ehImagem && (
         <p className="mt-1 text-xs text-slate-400">
           <Link href={`/catalogos/${catalogId}/secoes/${sectionId}/destaque`} className="underline hover:text-slate-600">
             Editar o card de destaque desta seção
+          </Link>
+          {" · "}
+          <Link href={`/catalogos/${catalogId}/secoes/${sectionId}/imagem`} className="underline hover:text-slate-600">
+            Editar o card da imagem desta seção
           </Link>
         </p>
       )}

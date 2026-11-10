@@ -371,10 +371,17 @@ export type SaveCardTemplateMode = "aplicar_todos" | "aplicar_novos";
 // card_templates_destaque — separada de propósito, ver
 // supabase/migration_2026-11-01_card_destaque.sql). As duas têm as mesmas
 // colunas e a mesma cadeia de versões por seção.
-export type CardVariante = "padrao" | "destaque";
+//
+// Card de IMAGEM (card_templates_imagem, ver migration_2026-11-09_exportar_imagens.sql):
+// o card usado na exportação de uma imagem JPG por produto. Mesmas colunas, mas
+// sem cadeia de versões em uso (grava sempre na linha única da seção — a imagem é
+// gerada na hora com o card atual) e fora do "seguir outra seção".
+export type CardVariante = "padrao" | "destaque" | "imagem";
 
-function tabelaDoCard(variante: CardVariante): "card_templates" | "card_templates_destaque" {
-  return variante === "destaque" ? "card_templates_destaque" : "card_templates";
+function tabelaDoCard(variante: CardVariante): "card_templates" | "card_templates_destaque" | "card_templates_imagem" {
+  if (variante === "destaque") return "card_templates_destaque";
+  if (variante === "imagem") return "card_templates_imagem";
+  return "card_templates";
 }
 
 export type CardTemplateData = {
@@ -438,6 +445,7 @@ async function applyCardTemplateRow(
 ): Promise<{ error?: string }> {
   const tabela = tabelaDoCard(variante);
   const ehDestaque = variante === "destaque";
+  const ehImagem = variante === "imagem";
   const { data: existing, error: existingErr } = await supabase
     .from(tabela)
     .select("id, versao")
@@ -455,9 +463,9 @@ async function applyCardTemplateRow(
       .single();
     if (insertErr) return { error: insertErr.message };
 
-    // O card de destaque não tem ponteiro em `sections`: o atual é sempre a
-    // versão mais alta.
-    if (!ehDestaque) {
+    // Os cards de destaque e de imagem não têm ponteiro em `sections`: o atual é
+    // sempre a versão mais alta.
+    if (!ehDestaque && !ehImagem) {
       const { error: linkErr } = await supabase.from("sections").update({ card_template_id: inserted.id }).eq("id", targetSectionId);
       if (linkErr) return { error: linkErr.message };
     }
@@ -471,7 +479,8 @@ async function applyCardTemplateRow(
   if (ehDestaque) itensQuery = itensQuery.eq("destaque", true);
   const { data: itemRows, error: itemsErr } = await itensQuery.limit(1);
   if (itemsErr) return { error: itemsErr.message };
-  const hasItems = (itemRows?.length ?? 0) > 0;
+  // Card de imagem: sempre atualiza a linha da seção (nenhum item "usa" uma versão dele).
+  const hasItems = !ehImagem && (itemRows?.length ?? 0) > 0;
 
   if (!hasItems) {
     const { error } = await supabase.from(tabela).update(row).eq("id", existing.id);
@@ -546,8 +555,8 @@ export async function saveCardTemplate(
   const applyErr = await applyCardTemplateRow(supabase, sectionId, row, modo, variante);
   if (applyErr.error) return applyErr;
 
-  // O card de destaque não participa do "seguir outra seção".
-  if (variante === "destaque") return {};
+  // Os cards de destaque e de imagem não participam do "seguir outra seção".
+  if (variante !== "padrao") return {};
 
   const { error: followErr } = await supabase.from("sections").update({ segue_secao_id: segueSecaoId }).eq("id", sectionId);
   if (followErr) return { error: followErr.message };

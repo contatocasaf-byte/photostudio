@@ -465,10 +465,12 @@ export async function addProductToSection(sectionId: string, productId: string):
 // nova, enquanto o usuário ainda está iterando no design do card.
 export async function sectionHasItems(
   sectionId: string,
-  variante: "padrao" | "destaque" = "padrao"
+  variante: "padrao" | "destaque" | "imagem" = "padrao"
 ): Promise<{ hasItems?: boolean; error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão inválida." };
+  // Card de imagem não tem versões em uso: salvar nunca pergunta "aplicar a todos".
+  if (variante === "imagem") return { hasItems: false };
   // Card padrão: qualquer item da seção (como sempre foi); card de destaque: só
   // os itens marcados como destaque.
   let consulta = supabase.from("catalog_items").select("id").eq("section_id", sectionId);

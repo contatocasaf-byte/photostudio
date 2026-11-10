@@ -14,7 +14,7 @@ import {
   type AberturaSecaoListItem,
   type ContinuacaoListItem,
 } from "../../paginas/actions";
-import { PAGE_TIPOS, type PageTipo } from "../../core/pageConfig";
+import { PAGE_IMAGEM_LABEL, PAGE_TIPO_IMAGEM, PAGE_TIPOS, type PageTipo } from "../../core/pageConfig";
 import { useRouter } from "next/navigation";
 
 function AberturaSecaoList({
@@ -286,8 +286,9 @@ export default function PaginasPage({ params }: { params: Promise<{ id: string }
       getCatalog(catalogId),
       listAberturaSecaoTemplates(catalogId),
       listContinuacaoTemplates(catalogId),
+      getPageTemplate(catalogId, PAGE_TIPO_IMAGEM),
       ...PAGE_TIPOS.map((t) => getPageTemplate(catalogId, t.value)),
-    ]).then(([catalogRes, templatesRes, continuacaoRes, ...templateResults]) => {
+    ]).then(([catalogRes, templatesRes, continuacaoRes, imagemRes, ...templateResults]) => {
       if (cancelled) return;
       if (catalogRes.error) setError(catalogRes.error);
       else {
@@ -306,6 +307,7 @@ export default function PaginasPage({ params }: { params: Promise<{ id: string }
         if (res.error) setError(res.error);
         next[t.value] = !!res.template;
       });
+      next[PAGE_TIPO_IMAGEM] = !!imagemRes.template;
       setStatus(next);
       setLoading(false);
     });
@@ -342,6 +344,19 @@ export default function PaginasPage({ params }: { params: Promise<{ id: string }
             </span>
           </Link>
         ))}
+
+        <Link
+          href={`/catalogos/${catalogId}/paginas/${PAGE_TIPO_IMAGEM}`}
+          className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-4 py-3 hover:border-slate-400"
+        >
+          <span>
+            <span className="text-sm font-medium text-slate-900">{PAGE_IMAGEM_LABEL}</span>
+            <span className="block text-xs text-slate-400">Tamanho próprio; usada para gerar um JPG por produto.</span>
+          </span>
+          <span className={"text-xs " + (status[PAGE_TIPO_IMAGEM] ? "text-emerald-700" : "text-slate-400")}>
+            {status[PAGE_TIPO_IMAGEM] ? "Configurado" : "Não configurado"}
+          </span>
+        </Link>
 
         <AberturaSecaoList catalogId={catalogId} templates={aberturaTemplates} defaultId={aberturaDefaultId} onChange={loadAberturas} />
         <ContinuacaoList

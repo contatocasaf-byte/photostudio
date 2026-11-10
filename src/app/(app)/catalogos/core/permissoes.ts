@@ -25,7 +25,8 @@ export type AcaoCatalogo =
   | "editar_secoes"
   | "excluir_secoes"
   | "card_molde"
-  | "produtos_secao";
+  | "produtos_secao"
+  | "exportar_imagens";
 
 export function permissaoParaAcao(tipo: CatalogTipo, acao: AcaoCatalogo): PermissaoChave {
   if (tipo === "jornal_ofertas") {
@@ -46,6 +47,8 @@ export function permissaoParaAcao(tipo: CatalogTipo, acao: AcaoCatalogo): Permis
         return "jornais_card_molde";
       case "produtos_secao":
         return "jornais_produtos_secao";
+      case "exportar_imagens":
+        return "jornais_exportar_imagens";
     }
   }
   switch (acao) {
@@ -65,6 +68,8 @@ export function permissaoParaAcao(tipo: CatalogTipo, acao: AcaoCatalogo): Permis
       return "catalogos_card_molde";
     case "produtos_secao":
       return "catalogos_produtos_secao";
+    case "exportar_imagens":
+      return "catalogos_exportar_imagens";
   }
 }
 

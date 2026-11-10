@@ -20,8 +20,12 @@ import {
   DEFAULT_ELEMENTOS_HABILITADOS,
   DEFAULT_PAGE_WIDTH,
   DEFAULT_PAGE_HEIGHT,
+  IMAGEM_ALTURA_PADRAO,
+  IMAGEM_LARGURA_PADRAO,
   PAGE_COPY_PART_DEFS,
   PAGE_FIELD_DEFS,
+  PAGE_IMAGEM_LABEL,
+  PAGE_TIPO_IMAGEM,
   PAGE_TIPOS,
   type Margens,
   type PageCopyPart,
@@ -39,7 +43,7 @@ import PropertiesPanel from "./PropertiesPanel";
 import FontManager from "@/components/fonts/FontManager";
 
 function isPageTipo(v: string): v is PageTipo {
-  return PAGE_TIPOS.some((t) => t.value === v);
+  return v === PAGE_TIPO_IMAGEM || PAGE_TIPOS.some((t) => t.value === v);
 }
 
 // Serializa só as PARTES marcadas em `campos` (PageCopyPart[]) — usado
@@ -80,7 +84,10 @@ function snapshotPageFields(
 export default function PageEditorPage({ params }: { params: Promise<{ id: string; tipo: string }> }) {
   const { id: catalogId, tipo: tipoParam } = use(params);
   const tipo: PageTipo | null = isPageTipo(tipoParam) ? tipoParam : null;
-  const tipoLabel = PAGE_TIPOS.find((t) => t.value === tipo)?.label ?? tipoParam;
+  // Página da imagem (exportação de JPG por produto): mesmo editor, mas com tamanho
+  // PRÓPRIO (gravado no modelo) em vez do tamanho do catálogo.
+  const ehImagem = tipo === PAGE_TIPO_IMAGEM;
+  const tipoLabel = ehImagem ? PAGE_IMAGEM_LABEL : (PAGE_TIPOS.find((t) => t.value === tipo)?.label ?? tipoParam);
 
   const [catalogNome, setCatalogNome] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,9 +97,11 @@ export default function PageEditorPage({ params }: { params: Promise<{ id: strin
 
   const [layout, setLayout] = useState<PageLayout>(() => defaultPageLayout());
   const [elementosHabilitados, setElementosHabilitados] = useState<PageFieldKey[]>(DEFAULT_ELEMENTOS_HABILITADOS);
-  const [largura, setLargura] = useState(DEFAULT_PAGE_WIDTH);
-  const [altura, setAltura] = useState(DEFAULT_PAGE_HEIGHT);
-  const [margens, setMargens] = useState<Margens>(() => defaultMargens(DEFAULT_PAGE_WIDTH, DEFAULT_PAGE_HEIGHT));
+  const [largura, setLargura] = useState(ehImagem ? IMAGEM_LARGURA_PADRAO : DEFAULT_PAGE_WIDTH);
+  const [altura, setAltura] = useState(ehImagem ? IMAGEM_ALTURA_PADRAO : DEFAULT_PAGE_HEIGHT);
+  const [margens, setMargens] = useState<Margens>(() =>
+    ehImagem ? defaultMargens(IMAGEM_LARGURA_PADRAO, IMAGEM_ALTURA_PADRAO) : defaultMargens(DEFAULT_PAGE_WIDTH, DEFAULT_PAGE_HEIGHT)
+  );
   const [fundoKey, setFundoKey] = useState<string | null>(null);
   const [fundoPdfKey, setFundoPdfKey] = useState<string | null>(null);
   const [fundoUrl, setFundoUrl] = useState<string | null>(null);
@@ -132,14 +141,20 @@ export default function PageEditorPage({ params }: { params: Promise<{ id: strin
         if (catalogRes.error) setError(catalogRes.error);
         else if (catalogRes.catalog) {
           setCatalogNome(catalogRes.catalog.nome);
-          setLargura(catalogRes.catalog.paginaLargura);
-          setAltura(catalogRes.catalog.paginaAltura);
+          if (!ehImagem) {
+            setLargura(catalogRes.catalog.paginaLargura);
+            setAltura(catalogRes.catalog.paginaAltura);
+          }
         }
         if (templateRes.error) setError(templateRes.error);
         else if (templateRes.template) {
-          const largura = catalogRes.catalog?.paginaLargura ?? DEFAULT_PAGE_WIDTH;
-          const altura = catalogRes.catalog?.paginaAltura ?? DEFAULT_PAGE_HEIGHT;
           const t = templateRes.template;
+          const largura = ehImagem ? (t.largura ?? IMAGEM_LARGURA_PADRAO) : (catalogRes.catalog?.paginaLargura ?? DEFAULT_PAGE_WIDTH);
+          const altura = ehImagem ? (t.altura ?? IMAGEM_ALTURA_PADRAO) : (catalogRes.catalog?.paginaAltura ?? DEFAULT_PAGE_HEIGHT);
+          if (ehImagem) {
+            setLargura(largura);
+            setAltura(altura);
+          }
           // Só campos habilitados foram salvos — mescla por cima dos
           // padrões pra qualquer campo desligado já ter uma posição
           // pronta pra quando o usuário religar.
@@ -166,6 +181,12 @@ export default function PageEditorPage({ params }: { params: Promise<{ id: strin
               formas: t.formas,
             })
           );
+        } else if (ehImagem) {
+          // Página da imagem nova: tamanho quadrado padrão e nenhum campo ligado —
+          // quem quiser banner/logo/contato liga no painel.
+          setLayout(defaultPageLayout(IMAGEM_LARGURA_PADRAO, IMAGEM_ALTURA_PADRAO));
+          setMargens(defaultMargens(IMAGEM_LARGURA_PADRAO, IMAGEM_ALTURA_PADRAO));
+          setElementosHabilitados([]);
         } else if (catalogRes.catalog) {
           setLayout(defaultPageLayout(catalogRes.catalog.paginaLargura, catalogRes.catalog.paginaAltura));
           setMargens(defaultMargens(catalogRes.catalog.paginaLargura, catalogRes.catalog.paginaAltura));
@@ -177,7 +198,7 @@ export default function PageEditorPage({ params }: { params: Promise<{ id: strin
     return () => {
       cancelled = true;
     };
-  }, [catalogId, tipo]);
+  }, [catalogId, tipo, ehImagem]);
 
   async function handleCopyFrom() {
     if (!copySourceId) return;
@@ -339,14 +360,16 @@ export default function PageEditorPage({ params }: { params: Promise<{ id: strin
     try {
       const segueTemplateId = followSourceId !== null && !isFollowDirty ? followSourceId : null;
       const [sizeRes, templateRes] = await Promise.all([
-        updateCatalogPageSize(catalogId, { largura, altura }),
+        // O tamanho da página da imagem é do próprio modelo; o das demais é do catálogo.
+        ehImagem ? Promise.resolve<{ error?: string }>({}) : updateCatalogPageSize(catalogId, { largura, altura }),
         savePageTemplate(
           catalogId,
           tipo,
           { layout, elementosHabilitados, margens, fundoKey, fundoPdfKey, illustracoes, formas },
           segueTemplateId,
           camposCopia,
-          followers.length > 0 && replicarSeguidoras
+          followers.length > 0 && replicarSeguidoras,
+          ehImagem ? { largura, altura } : undefined
         ),
       ]);
       const err = sizeRes.error ?? templateRes.error;

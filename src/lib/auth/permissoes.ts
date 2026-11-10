@@ -24,6 +24,7 @@ export type PermissaoChave =
   | "catalogos_preview_pdf"
   | "catalogos_excluir_planilhas"
   | "catalogos_atualizar_planilhas"
+  | "catalogos_exportar_imagens"
   // Jornal de Ofertas (dentro do módulo Catálogos, mesma infra de
   // sections/card_templates/planilhas — só um catalogs.tipo diferente)
   // com permissões PRÓPRIAS e separadas das de Catálogos, pedido
@@ -41,6 +42,7 @@ export type PermissaoChave =
   | "jornais_excluir_secoes"
   | "jornais_card_molde"
   | "jornais_produtos_secao"
+  | "jornais_exportar_imagens"
   | "criar_usuarios";
 
 export type ModuloChave = "studio" | "ofertas" | "catalogos" | "sistema";
@@ -80,6 +82,7 @@ export const PERMISSOES: PermissaoDef[] = [
   { chave: "catalogos_preview_pdf", modulo: "catalogos", label: "Ver catálogo e baixar PDF" },
   { chave: "catalogos_excluir_planilhas", modulo: "catalogos", label: "Excluir planilhas de produtos" },
   { chave: "catalogos_atualizar_planilhas", modulo: "catalogos", label: "Atualizar planilhas de produtos (subir arquivo novo)" },
+  { chave: "catalogos_exportar_imagens", modulo: "catalogos", label: "Exportar imagens dos produtos (JPG)" },
   // Jornal de Ofertas — mesmo módulo "catalogos" pra efeito de nav (ver
   // comentário em PermissaoChave), permissões próprias por ação.
   { chave: "jornais_criar_jornais", modulo: "catalogos", label: "Criar jornais de ofertas" },
@@ -90,6 +93,7 @@ export const PERMISSOES: PermissaoDef[] = [
   { chave: "jornais_excluir_secoes", modulo: "catalogos", label: "Excluir seções (jornal de ofertas)" },
   { chave: "jornais_card_molde", modulo: "catalogos", label: "Editar card-molde da seção (jornal de ofertas)" },
   { chave: "jornais_produtos_secao", modulo: "catalogos", label: "Editar produtos da seção (jornal de ofertas)" },
+  { chave: "jornais_exportar_imagens", modulo: "catalogos", label: "Exportar imagens dos produtos (jornal de ofertas, JPG)" },
   { chave: "criar_usuarios", modulo: "sistema", label: "Criar usuários" },
 ];
 

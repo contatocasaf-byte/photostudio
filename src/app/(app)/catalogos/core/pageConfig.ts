@@ -189,11 +189,22 @@ export function fontPairsFromPageLayout(layout: PageLayout): { family: string; w
 // ser várias por catálogo agora) — só não são mais slots únicos ao
 // lado de capa. UI própria em /catalogos/[id]/paginas/abertura/ e
 // /catalogos/[id]/paginas/continuacao/.
-export type PageTipo = "capa" | "abertura_secao" | "continuacao" | "custom";
+//
+// "imagem_produto" — a página da exportação de imagens (um JPG por produto): uma
+// por catálogo, com tamanho PRÓPRIO (page_templates.largura/altura; as demais
+// páginas usam o tamanho do catálogo). Também fora de PAGE_TIPOS: tem entrada
+// própria na tela de Modelos de Página, mas abre no mesmo editor da capa.
+export type PageTipo = "capa" | "abertura_secao" | "continuacao" | "custom" | "imagem_produto";
 
-export const PAGE_TIPOS: { value: Exclude<PageTipo, "custom" | "abertura_secao" | "continuacao">; label: string }[] = [
+export const PAGE_TIPOS: { value: Exclude<PageTipo, "custom" | "abertura_secao" | "continuacao" | "imagem_produto">; label: string }[] = [
   { value: "capa", label: "Capa" },
 ];
+
+export const PAGE_TIPO_IMAGEM: PageTipo = "imagem_produto";
+export const PAGE_IMAGEM_LABEL = "Página da imagem (exportar imagens)";
+// Tamanho inicial da página da imagem: Instagram Feed (quadrado).
+export const IMAGEM_LARGURA_PADRAO = 1080;
+export const IMAGEM_ALTURA_PADRAO = 1080;
 
 export const DEFAULT_PAGE_WIDTH = 1240;
 export const DEFAULT_PAGE_HEIGHT = 1754;

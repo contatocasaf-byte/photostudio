@@ -215,7 +215,17 @@ export async function getPageTemplate(
   catalogId: string,
   tipo: PageTipo
 ): Promise<{
-  template?: (PageTemplateData & { id: string; segueTemplateId: string | null; segueCampos: PageCopyPart[]; fundoUrl: string | null }) | null;
+  template?:
+    | (PageTemplateData & {
+        id: string;
+        segueTemplateId: string | null;
+        segueCampos: PageCopyPart[];
+        fundoUrl: string | null;
+        // Só a página da imagem (imagem_produto) tem tamanho próprio; nas demais é null.
+        largura: number | null;
+        altura: number | null;
+      })
+    | null;
   error?: string;
 }> {
   const { supabase, user } = await requireUser();
@@ -223,7 +233,9 @@ export async function getPageTemplate(
 
   const { data, error } = await supabase
     .from("page_templates")
-    .select("id, header_json, footer_json, margens, fundo_key, fundo_pdf_key, illustracoes_json, formas_json, segue_template_id, segue_campos")
+    .select(
+      "id, header_json, footer_json, margens, fundo_key, fundo_pdf_key, illustracoes_json, formas_json, segue_template_id, segue_campos, largura, altura"
+    )
     .eq("catalog_id", catalogId)
     .eq("tipo", tipo)
     .maybeSingle();
@@ -256,6 +268,8 @@ export async function getPageTemplate(
       id: data.id as string,
       segueTemplateId: data.segue_template_id as string | null,
       segueCampos: ((data.segue_campos as PageCopyPart[] | null) ?? ALL_PAGE_COPY_PARTS) as PageCopyPart[],
+      largura: (data.largura as number | null) ?? null,
+      altura: (data.altura as number | null) ?? null,
       layout,
       elementosHabilitados: Object.keys(layout).filter((k) => k !== "ilustracao") as PageFieldKey[],
       margens: data.margens as Margens,
@@ -284,12 +298,18 @@ export async function savePageTemplate(
   segueCampos: PageCopyPart[] = ALL_PAGE_COPY_PARTS,
   // true = replica a atualização pros modelos que seguem este, cada um
   // nas PRÓPRIAS partes marcadas (ver replicateToFollowers).
-  replicarParaSeguidoras: boolean = false
+  replicarParaSeguidoras: boolean = false,
+  // Tamanho próprio da página — só a página da imagem (imagem_produto) grava isso;
+  // as demais seguem o tamanho do catálogo.
+  tamanho?: { largura: number; altura: number }
 ): Promise<{ error?: string }> {
   const { supabase, user } = await requireUser();
   if (!user) return { error: "Sessão inválida." };
 
-  const row = buildPageTemplateRow(data);
+  const row = {
+    ...buildPageTemplateRow(data),
+    ...(tipo === "imagem_produto" && tamanho ? { largura: tamanho.largura, altura: tamanho.altura } : {}),
+  };
 
   const { data: existing, error: existingErr } = await supabase
     .from("page_templates")
