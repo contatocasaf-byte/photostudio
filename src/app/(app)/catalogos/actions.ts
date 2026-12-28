@@ -11,6 +11,7 @@ import {
   type CatalogTipo,
   type SupabaseServerClient,
 } from "./core/permissoes";
+import { compararComPlanilha, duplicarCatalogo, type ItemDeFora } from "./core/duplicarCatalogo";
 
 // Primeiro módulo da suite que lê/escreve Postgres além de autenticação
 // (Studio e Ofertas usam só R2) — ver esquema em
@@ -110,6 +111,33 @@ export async function createCatalog(nome: string, tipo: CatalogTipo = "catalogo"
   const { data, error } = await supabase.from("catalogs").insert({ nome: trimmed, tipo }).select("id").single();
   if (error) return { error: error.message };
   return { id: data.id };
+}
+
+// Cópia completa (seções, cards, produtos por seção, modelos de página e
+// avulsas) — ver ./core/duplicarCatalogo.ts. Usa a permissão de "criar".
+// planilhaId: religa os produtos da cópia a essa planilha, pelo código.
+export async function duplicateCatalog(id: string, nome: string, planilhaId?: string): Promise<{ id?: string; error?: string }> {
+  const { supabase, user } = await requireUser();
+  if (!user) return { error: "Sessão inválida." };
+  const tipo = await getCatalogTipo(supabase, id);
+  const permErr = await requirePermissaoAcao(tipo, "criar");
+  if (permErr) return { error: permErr };
+  const trimmed = nome.trim();
+  if (!trimmed) return { error: "Nome é obrigatório." };
+  return duplicarCatalogo(supabase, id, trimmed, planilhaId);
+}
+
+// Prévia da cópia com outra planilha: quais produtos ficariam de fora.
+export async function compararPlanilhaCopia(
+  id: string,
+  planilhaId: string
+): Promise<{ total?: number; deFora?: ItemDeFora[]; error?: string }> {
+  const { supabase, user } = await requireUser();
+  if (!user) return { error: "Sessão inválida." };
+  const tipo = await getCatalogTipo(supabase, id);
+  const permErr = await requirePermissaoAcao(tipo, "criar");
+  if (permErr) return { error: permErr };
+  return compararComPlanilha(supabase, id, planilhaId);
 }
 
 export async function renameCatalog(id: string, nome: string): Promise<{ error?: string }> {

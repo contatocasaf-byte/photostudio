@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { listCatalogs, createCatalog, deleteCatalog, type Catalog } from "./actions";
 import type { CatalogTipo } from "./core/permissoes";
+import CopiarCatalogoPainel from "./CopiarCatalogoPainel";
 
 const LABELS: Record<CatalogTipo, { titulo: string; descricao: string; nomePlaceholder: string; botaoCriar: string; vazio: string }> = {
   catalogo: {
@@ -37,6 +38,7 @@ export default function CatalogosPage({
   const [error, setError] = useState<string | null>(null);
   const [novoNome, setNovoNome] = useState("");
   const [creating, setCreating] = useState(false);
+  const [copiandoId, setCopiandoId] = useState<string | null>(null);
 
   async function refresh() {
     setLoading(true);
@@ -137,10 +139,8 @@ export default function CatalogosPage({
       {!loading && catalogs.length > 0 && (
         <ul className="mt-4 flex flex-col gap-2">
           {catalogs.map((c) => (
-            <li
-              key={c.id}
-              className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-4 py-3"
-            >
+            <li key={c.id} className="rounded-md border border-slate-200 bg-white px-4 py-3">
+              <div className="flex items-center justify-between">
               <Link href={`/catalogos/${c.id}`} className="flex-1">
                 <p className="text-sm font-medium text-slate-900 hover:underline">{c.nome}</p>
                 <p className="text-xs text-slate-400">
@@ -148,6 +148,14 @@ export default function CatalogosPage({
                   {new Date(c.criado_em).toLocaleDateString("pt-BR")}
                 </p>
               </Link>
+              {tipo === "jornal_ofertas" && podeCriarCatalogos && (
+                <button
+                  onClick={() => setCopiandoId(copiandoId === c.id ? null : c.id)}
+                  className="ml-3 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Copiar
+                </button>
+              )}
               {podeExcluirCatalogos && (
                 <button
                   onClick={() => handleDelete(c)}
@@ -155,6 +163,17 @@ export default function CatalogosPage({
                 >
                   Excluir
                 </button>
+              )}
+              </div>
+              {copiandoId === c.id && (
+                <CopiarCatalogoPainel
+                  catalog={c}
+                  onCancelar={() => setCopiandoId(null)}
+                  onCopiado={async () => {
+                    setCopiandoId(null);
+                    await refresh();
+                  }}
+                />
               )}
             </li>
           ))}
