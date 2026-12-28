@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import FilePickerZone from "@/components/FilePickerZone";
 import { compararPlanilhaCopia, duplicateCatalog, type Catalog } from "./actions";
 import type { ItemDeFora } from "./core/duplicarCatalogo";
 import { parsePlanilhaProdutos } from "./core/parsePlanilhaProdutos";
@@ -120,11 +121,16 @@ export default function CopiarCatalogoPainel({ catalog, onCancelar, onCopiado }:
             placeholder="Nome da planilha nova (em branco = nome da cópia)"
             className={campo}
           />
-          <input
-            type="file"
+          <FilePickerZone
+            disabled={ocupado !== null}
+            title={arquivo ? `Arquivo escolhido: ${arquivo.name}` : "Arraste uma planilha aqui ou clique para escolher"}
+            subtitle="Excel com colunas COD/REF/DESCRIÇÃO/PREÇO 1/PREÇO 2"
+            buttonLabel={arquivo ? "Trocar arquivo" : "Escolher arquivo"}
             accept=".xlsx,.xls"
-            onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
-            className="text-sm text-slate-600"
+            onFiles={(files) => {
+              setArquivo(files[0] ?? null);
+              setError(null);
+            }}
           />
         </div>
       )}
