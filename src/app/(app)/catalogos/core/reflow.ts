@@ -32,6 +32,7 @@ import {
   type PageTipo,
 } from "./pageConfig";
 import type { ProductRow } from "../produtos/actions";
+import { montarTabela, tabelaDoCard } from "./tabelaFaixas";
 
 export type CardTemplateInput = {
   layout: CardLayout;
@@ -189,6 +190,7 @@ export function resolveProductFieldText(key: CardFieldKey, product: ProductRow):
     case "quantidade_minima":
       return product.quantidadeMinima !== null ? String(product.quantidadeMinima) : "";
     case "foto":
+    case "tabela_faixas": // desenhada à parte, ver tabelaFaixas.ts
       return "";
   }
 }
@@ -217,6 +219,14 @@ function computeLineHeight(ctx: CanvasRenderingContext2D, fontSize: number, font
 // tamanho mínimo) — nesse caso cresce pela diferença. Nunca encolhe
 // abaixo de altura_minima.
 export function calcularAlturaCard(cardTemplate: CardTemplateInput, product: ProductRow): number {
+  const altura = alturaPeloTexto(cardTemplate, product);
+  // A tabela de quantidades também estica o card quando passa da borda de baixo.
+  const cfg = tabelaDoCard(cardTemplate, product);
+  if (!cfg) return altura;
+  return Math.max(altura, cfg.y + montarTabela(cfg, product.faixas!).altura + 4);
+}
+
+function alturaPeloTexto(cardTemplate: CardTemplateInput, product: ProductRow): number {
   const { alturaCresceCom, alturaMinima, layout } = cardTemplate;
   if (!alturaCresceCom) return alturaMinima;
 

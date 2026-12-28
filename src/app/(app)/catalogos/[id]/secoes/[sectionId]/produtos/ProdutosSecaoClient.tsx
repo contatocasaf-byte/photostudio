@@ -58,6 +58,7 @@ function ItemRow({ item, onRemove, onToggleDestaque }: { item: SectionItem; onRe
       <span className="min-w-0 flex-1 truncate text-sm text-slate-900">{item.product.descricao || "—"}</span>
       <span className="shrink-0 text-xs text-slate-400">
         {formatPreco(item.product.preco1)} / {formatPreco(item.product.preco2)}
+        {item.product.faixas && <span className="ml-1 font-semibold text-sky-700">· {item.product.faixas.length} faixas</span>}
       </span>
       <button
         onClick={onRemove}

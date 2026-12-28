@@ -21,6 +21,7 @@ import { renderTextoCanvas } from "./renderTextoCanvas";
 import { fitImageOnCanvas, loadImageToCanvas } from "@/lib/fitImageOnCanvas";
 import { loadImage } from "@/lib/loadImage";
 import type { ProductRow } from "../produtos/actions";
+import { camposDoCard, renderTabelaCanvas, tabelaDoCard } from "./tabelaFaixas";
 
 // Os textos são desenhados em bitmap com o dobro da resolução e reduzidos ao
 // colar (mesma ideia da visualização: traço fino de letra estreita não some).
@@ -342,7 +343,8 @@ export async function renderizarImagemProduto(sessao: SessaoImagens, item: ItemI
 
   // Campos do card (foto e textos do produto) e, por cima, os textos livres.
   let fotoFalhou = false;
-  for (const def of CARD_FIELD_DEFS.filter((d) => molde.camposHabilitados.includes(d.key))) {
+  const visiveis = camposDoCard(molde, product);
+  for (const def of CARD_FIELD_DEFS.filter((d) => visiveis.includes(d.key))) {
     const cfg = molde.layout[def.key];
     if (!cfg) continue;
     if (def.type === "image") {
@@ -359,6 +361,11 @@ export async function renderizarImagemProduto(sessao: SessaoImagens, item: ItemI
   }
   for (const t of listarTextosVisiveis(molde.layout)) {
     if (t.text) desenharTexto(ctx, t, t.text, ox, oy);
+  }
+  const cfgTabela = tabelaDoCard(molde, product);
+  if (cfgTabela) {
+    const tabela = renderTabelaCanvas(cfgTabela, product.faixas!, 1, PR_TEXTO);
+    ctx.drawImage(tabela.canvas, ox + cfgTabela.x, oy + cfgTabela.y, tabela.largura, tabela.altura);
   }
 
   const blob = await new Promise<Blob>((resolve, reject) => {

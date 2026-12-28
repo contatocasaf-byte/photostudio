@@ -6,6 +6,7 @@
 // valor de exemplo (`sampleText`) usado no preview WYSIWYG do editor.
 import type { TextAlign } from "@/lib/canvasText";
 import type { EstiloContorno } from "./contorno";
+import { defaultTabelaOpcoes, type TabelaOpcoes } from "./tabelaFaixas";
 
 // Campos 1:1 com as colunas reais de `products` (Parte 4: codigo, ref,
 // descricao, preco_1, preco_2, foto_key) — sem inventar campo que não
@@ -19,8 +20,8 @@ import type { EstiloContorno } from "./contorno";
 // `substitutePlaceholders` abaixo) muda de legenda entre os dois
 // módulos. Opcional (fora de DEFAULT_CAMPOS_HABILITADOS) — nem todo
 // card precisa dele.
-export type CardFieldKey = "foto" | "codigo" | "ref" | "descricao" | "preco_1" | "preco_2" | "quantidade_minima";
-export type CardFieldType = "image" | "text";
+export type CardFieldKey = "foto" | "codigo" | "ref" | "descricao" | "preco_1" | "preco_2" | "quantidade_minima" | "tabela_faixas";
+export type CardFieldType = "image" | "text" | "table";
 
 export type CardFieldDef = {
   key: CardFieldKey;
@@ -42,6 +43,8 @@ export const CARD_FIELD_DEFS: CardFieldDef[] = [
   { key: "preco_1", label: "Preço 1", type: "text", sampleText: "R$ 99,90" },
   { key: "preco_2", label: "Preço 2", type: "text", sampleText: "R$ 109,90" },
   { key: "quantidade_minima", label: "Quantidade mínima / Múltiplos", type: "text", sampleText: "20" },
+  // Desconto por quantidade: ver tabelaFaixas.ts.
+  { key: "tabela_faixas", label: "Tabela de quantidades", type: "table", sampleText: null },
 ];
 
 // Todo campo de texto aceita um rótulo fixo em volta do `{valor}` real
@@ -108,6 +111,8 @@ export type CardTextElementConfig = {
   // "R$" e os centavos menores no alto (ver lib/precoDestacado.ts). Ausente ou
   // "normal" = texto comum, como sempre.
   precoEstilo?: "normal" | "destacado";
+  // Só no campo "tabela_faixas": colunas, títulos e cores da tabela.
+  tabela?: TabelaOpcoes;
   // Id do grupo (ver cardElementos.ts).
   grupo?: string;
 };
@@ -123,15 +128,17 @@ export type CardLayout = Record<CardFieldKey, CardElementConfig> & { [chave: str
 export function fontPairsFromCardLayout(layout: CardLayout): { family: string; weight: number }[] {
   // Campos de texto fixos + os textos livres ("texto:<id>", ver cardElementos.ts).
   const cfgs = [
-    ...CARD_FIELD_DEFS.filter((d) => d.type === "text").map((d) => layout[d.key] as Partial<CardTextElementConfig> | undefined),
+    ...CARD_FIELD_DEFS.filter((d) => d.type !== "image").map((d) => layout[d.key] as Partial<CardTextElementConfig> | undefined),
     ...Object.entries(layout)
       .filter(([k]) => k.startsWith("texto:"))
       .map(([, cfg]) => cfg as Partial<CardTextElementConfig>),
   ];
-  return cfgs.map((cfg) => ({
-    family: cfg?.fontFamily ?? DEFAULT_FONT_FAMILY,
-    weight: cfg?.fontWeight === "bold" ? 700 : 400,
-  }));
+  return cfgs.flatMap((cfg) => {
+    const family = cfg?.fontFamily ?? DEFAULT_FONT_FAMILY;
+    const par = { family, weight: cfg?.fontWeight === "bold" ? 700 : 400 };
+    // A tabela usa negrito no cabeçalho e na melhor faixa.
+    return cfg?.tabela ? [par, { family, weight: 700 }] : [par];
+  });
 }
 
 export const DEFAULT_CARD_WIDTH = 300;
@@ -225,6 +232,19 @@ export function defaultCardLayout(width: number = DEFAULT_CARD_WIDTH, height: nu
       fontWeight: "normal",
       align: "left",
       maxLines: 1,
+    },
+    tabela_faixas: {
+      x: margin,
+      y: textStartY + 96,
+      text: "",
+      fontSize: 11,
+      maxW: contentW,
+      color: "#1a1a1a",
+      fontFamily: DEFAULT_FONT_FAMILY,
+      fontWeight: "normal",
+      align: "center",
+      maxLines: 1,
+      tabela: defaultTabelaOpcoes(),
     },
   };
 }

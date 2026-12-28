@@ -261,7 +261,7 @@ export async function getCatalogPreviewData(catalogId: string): Promise<{ data?:
   // Em blocos de 150 ids por consulta — um .in() com milhares de uuids
   // estoura o tamanho da URL.
   const productsRes = await fetchInChunks<Record<string, unknown>, string>(productIds, 150, (chunk) =>
-    supabase.from("products").select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima").in("id", chunk)
+    supabase.from("products").select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima, faixas").in("id", chunk)
   );
   if (productsRes.error) return { error: productsRes.error };
   const productRows = productsRes.data;
@@ -303,6 +303,7 @@ export async function getCatalogPreviewData(catalogId: string): Promise<{ data?:
           preco1: p.preco_1,
           preco2: p.preco_2,
           quantidadeMinima: p.quantidade_minima,
+          faixas: p.faixas,
           fotoUrl: foto?.url ?? null,
           fotoUrlPreview: foto?.urlPreview ?? null,
           fotoRef: foto?.ref ?? null,

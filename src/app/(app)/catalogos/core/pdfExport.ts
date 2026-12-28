@@ -14,6 +14,7 @@ import { listarTextosVisiveis } from "./cardElementos";
 import { contornoAtivo, contornoParaPdf, type EstiloContorno } from "./contorno";
 import { contornosArredondados, fundosDosCards } from "./fundosDoCard";
 import { resolveCardFieldDisplayText, type PreviewPage } from "./reflow";
+import { camposDoCard, montarTabela, tabelaDoCard } from "./tabelaFaixas";
 
 export type PdfImageSpec = {
   kind: "image";
@@ -334,6 +335,26 @@ function buildCardShapes(page: PreviewPage): PdfShapeSpec[] {
   return shapes;
 }
 
+// Fundos das linhas das tabelas de quantidade, em px de página.
+function buildTableShapes(page: PreviewPage): PdfShapeSpec[] {
+  if (!page.cardTemplate) return [];
+  const margens = page.pageTemplate?.margens ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const k = page.cardScale;
+  return page.cards.flatMap((card) => {
+    const cfg = tabelaDoCard(card.cardTemplate, card.product);
+    if (!cfg) return [];
+    return montarTabela(cfg, card.product.faixas!).retangulos.map((r) => ({
+      shapeType: "retangulo" as const,
+      x: margens.left + card.x + r.x * k,
+      y: margens.top + card.y + r.y * k,
+      w: r.w * k,
+      h: r.h * k,
+      color: r.cor,
+      opacity: 1,
+    }));
+  });
+}
+
 // Contorno de texto no payload do PDF (sem o estilo da linha, que é só de forma).
 function contornoTextoParaPdf(cfg: Parameters<typeof contornoParaPdf>[0], k: number) {
   const { contornoCor, contornoOpacidade, contornoEspessura } = contornoParaPdf(cfg, k);
@@ -351,8 +372,9 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
     const originX = margens.left + card.x;
     const originY = margens.top + card.y;
 
+    const visiveis = camposDoCard(cardTemplate, card.product);
     for (const def of CARD_FIELD_DEFS) {
-      if (!cardTemplate.camposHabilitados.includes(def.key)) continue;
+      if (!visiveis.includes(def.key)) continue;
       const cfg = cardTemplate.layout[def.key];
       if (!cfg) continue;
 
@@ -423,6 +445,27 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
         ...contornoTextoParaPdf(t, cardScale),
       });
     }
+
+    const cfgTabela = tabelaDoCard(cardTemplate, card.product);
+    if (cfgTabela) {
+      for (const t of montarTabela(cfgTabela, card.product.faixas!).textos) {
+        ops.push({
+          kind: "text",
+          text: t.text,
+          x: originX + t.x * cardScale,
+          y: originY + t.y * cardScale,
+          maxW: t.maxW * cardScale,
+          fontSizeMax: t.fontSize * cardScale,
+          minSize: 4,
+          color: t.color,
+          align: t.align,
+          fontWeight: t.fontWeight,
+          fontFamily: t.fontFamily,
+          maxLines: 1,
+          lineSpacing: 1.15,
+        });
+      }
+    }
   }
   return ops;
 }
@@ -460,7 +503,7 @@ function buildPageSpec(
       opacity: o.opacidade,
       width: o.espessura,
     })),
-    cardShapes: buildCardShapes(page),
+    cardShapes: [...buildCardShapes(page), ...buildTableShapes(page)],
     cardFields: buildCardFields(page, fotoKeyByUrl),
   };
 }

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentAccess, temPermissao } from "@/lib/auth/access";
 import { getSectionCatalogTipo, permissaoParaAcao, type CatalogTipo } from "../core/permissoes";
 import type { ProdutoImportRow } from "../core/parsePlanilhaProdutos";
+import { agruparPorCodigo, type Faixa } from "../core/agruparFaixas";
 
 async function requireUser() {
   const supabase = await createClient();
@@ -60,22 +61,6 @@ export async function listPlanilhas(): Promise<{ planilhas?: Planilha[]; error?:
   return { planilhas };
 }
 
-// "R$ 1.234,56" -> 1234.56 e "R$ 1,234.56" -> 1234.56. Só vírgula = decimal
-// (padrão BR); só ponto = decimal; os dois = vale o que vier por último.
-function parsePreco(raw: string): number | null {
-  if (!raw) return null;
-  const cleaned = raw.replace(/[^\d.,]/g, "");
-  if (!cleaned) return null;
-  // Com os dois separadores, o ÚLTIMO é o decimal: "1.234,50" (pt-BR) e
-  // "1,234.50" (en-US, como o Excel exporta com formato de moeda).
-  const ultimaVirgula = cleaned.lastIndexOf(",");
-  const ultimoPonto = cleaned.lastIndexOf(".");
-  const normalized =
-    ultimaVirgula > ultimoPonto ? cleaned.replace(/\./g, "").replace(",", ".") : ultimoPonto > ultimaVirgula && ultimaVirgula >= 0 ? cleaned.replace(/,/g, "") : cleaned;
-  const n = Number(normalized);
-  return Number.isNaN(n) ? null : n;
-}
-
 export async function createPlanilhaComProdutos(
   nome: string,
   produtos: ProdutoImportRow[]
@@ -90,21 +75,8 @@ export async function createPlanilhaComProdutos(
   const { data: planilha, error: planilhaErr } = await supabase.from("planilhas").insert({ nome: trimmed }).select("id").single();
   if (planilhaErr) return { error: planilhaErr.message };
 
-  // Dedupe por código, mantendo a última ocorrência — mesma regra
-  // implícita de qualquer import de planilha: a linha mais abaixo
-  // "vence" se o código se repetir.
-  const dedup = new Map<string, ProdutoImportRow>();
-  for (const p of produtos) dedup.set(p.codigo, p);
-
-  const rows = [...dedup.values()].map((p) => ({
-    planilha_id: planilha.id,
-    codigo: p.codigo,
-    ref: p.ref || null,
-    descricao: p.desc || null,
-    preco_1: parsePreco(p.preco1),
-    preco_2: parsePreco(p.preco2),
-    quantidade_minima: parsePreco(p.quantidadeMinima),
-  }));
+  // Um produto por código; quantidades diferentes viram faixas de preço.
+  const rows = agruparPorCodigo(produtos).map((p) => ({ planilha_id: planilha.id, ...p }));
 
   const { error: insertErr } = await supabase.from("products").insert(rows);
   if (insertErr) {
@@ -147,18 +119,7 @@ export async function atualizarPlanilha(planilhaId: string, produtos: ProdutoImp
   if (planilhaErr) return { error: planilhaErr.message };
   if (!planilha) return { error: "Planilha não encontrada." };
 
-  const dedup = new Map<string, ProdutoImportRow>();
-  for (const p of produtos) dedup.set(p.codigo, p);
-
-  const rows = [...dedup.values()].map((p) => ({
-    planilha_id: planilhaId,
-    codigo: p.codigo,
-    ref: p.ref || null,
-    descricao: p.desc || null,
-    preco_1: parsePreco(p.preco1),
-    preco_2: parsePreco(p.preco2),
-    quantidade_minima: parsePreco(p.quantidadeMinima),
-  }));
+  const rows = agruparPorCodigo(produtos).map((p) => ({ planilha_id: planilhaId, ...p }));
 
   const { error: upsertErr } = await supabase.from("products").upsert(rows, { onConflict: "planilha_id,codigo" });
   if (upsertErr) return { error: upsertErr.message };
@@ -259,6 +220,8 @@ export type ProductRow = {
   // Compartilhado entre Catálogos ("Múltiplos") e Jornal de Ofertas
   // ("Quantidade mínima") — mesmo dado, legenda diferente por contexto.
   quantidadeMinima: number | null;
+  // Desconto por quantidade (2 faixas ou mais); null = preço único.
+  faixas?: Faixa[] | null;
   // URL da rota-proxy da galeria (Fase 5, Parte 7), resolvida por
   // código a partir da pasta do Drive configurada — null se a galeria
   // não estiver configurada ou nenhuma foto bater com esse código.
@@ -293,12 +256,13 @@ export async function listPlanilhaProdutos(planilhaId: string): Promise<{ produt
     preco_1: number | null;
     preco_2: number | null;
     quantidade_minima: number | null;
+    faixas: Faixa[] | null;
   };
   const rows: Row[] = [];
   for (let from = 0; ; from += SELECT_PAGE_SIZE) {
     const { data, error } = await supabase
       .from("products")
-      .select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima")
+      .select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima, faixas")
       .eq("planilha_id", planilhaId)
       .order("codigo", { ascending: true })
       .range(from, from + SELECT_PAGE_SIZE - 1);
@@ -316,6 +280,7 @@ export async function listPlanilhaProdutos(planilhaId: string): Promise<{ produt
       preco1: p.preco_1,
       preco2: p.preco_2,
       quantidadeMinima: p.quantidade_minima,
+      faixas: p.faixas,
       fotoUrl: null,
     })),
   };
@@ -338,7 +303,7 @@ export async function listSectionItems(sectionId: string): Promise<{ items?: Sec
   const productIds = itemRows.map((r) => r.product_id as string);
   const { data: products, error: productsErr } = await supabase
     .from("products")
-    .select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima")
+    .select("id, codigo, ref, descricao, preco_1, preco_2, quantidade_minima, faixas")
     .in("id", productIds);
   if (productsErr) return { error: productsErr.message };
 
@@ -358,6 +323,7 @@ export async function listSectionItems(sectionId: string): Promise<{ items?: Sec
           descricao: p.descricao,
           preco1: p.preco_1,
           preco2: p.preco_2,
+          faixas: p.faixas as Faixa[] | null,
           fotoUrl: null,
         } as ProductRow,
       };

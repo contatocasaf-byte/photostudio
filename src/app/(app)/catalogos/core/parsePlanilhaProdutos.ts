@@ -17,6 +17,8 @@ export type ProdutoImportRow = {
   // ("Quantidade mínima") — mesma coluna/dado, só o texto do card-molde
   // (editável por seção) muda de legenda entre os dois módulos.
   quantidadeMinima: string;
+  // Só nas planilhas com desconto por quantidade (coluna "Desconto").
+  desconto?: string;
 };
 
 // Maiúsculas e SEM acento (CÓD = COD, PREÇO = PRECO): os candidatos abaixo
@@ -38,10 +40,10 @@ function findColCodigo(headers: string[]): string | null {
 
 // Procura o primeiro candidato de nome de coluna (exato ou substring)
 // que tenha um valor não-vazio nessa linha.
-function getCol(normalizedRow: Record<string, unknown>, headers: string[], candidates: string[]): string {
+function getCol(normalizedRow: Record<string, unknown>, headers: string[], candidates: string[], ignorar?: string): string {
   for (const cand of candidates.map(normalizeHeader)) {
     for (const c of headers) {
-      if (c === cand || c.includes(cand)) {
+      if (c !== ignorar && (c === cand || c.includes(cand))) {
         const val = String(normalizedRow[c] ?? "").trim();
         if (val && val.toLowerCase() !== "nan") return val;
       }
@@ -50,8 +52,30 @@ function getCol(normalizedRow: Record<string, unknown>, headers: string[], candi
   return "";
 }
 
+// Linha (da planilha, base 0) onde está o cabeçalho. O normal é a primeira;
+// planilhas de promoção costumam ter título e subtítulo antes. Procura uma linha
+// com "Cód./Código" e pelo menos mais uma coluna conhecida (assim um título que
+// cite "códigos" não passa). Não achando, vale a primeira linha, como sempre.
+function linhaDoCabecalho(sheet: XLSX.WorkSheet): number | undefined {
+  if (!sheet["!ref"]) return undefined;
+  const linhas = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "" });
+  const inicio = XLSX.utils.decode_range(sheet["!ref"]).s.r;
+  for (let i = 0; i < Math.min(linhas.length, 20); i++) {
+    const celulas = linhas[i].map(normalizeHeader);
+    const temCodigo = celulas.some((c) => /^(COD\.?|CODIGO.{0,15})$/.test(c));
+    const temOutra = celulas.some((c) => /^(REF|DESCRI|PRECO)/.test(c));
+    if (temCodigo && temOutra) return inicio + i;
+  }
+  return undefined;
+}
+
 function parseAba(sheet: XLSX.WorkSheet): ProdutoImportRow[] {
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { raw: false, defval: "" });
+  const range = linhaDoCabecalho(sheet);
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    raw: false,
+    defval: "",
+    ...(range === undefined ? {} : { range }),
+  });
   if (rows.length === 0) return [];
 
   const headerMap = new Map<string, string>();
@@ -70,10 +94,11 @@ function parseAba(sheet: XLSX.WorkSheet): ProdutoImportRow[] {
     const normalizedRow: Record<string, unknown> = {};
     for (const [normKey, origKey] of headerMap) normalizedRow[normKey] = row[origKey];
 
-    produtos.push({
+    const produto = {
       codigo,
       ref: getCol(normalizedRow, headers, ["REF", "REFERÊNCIA", "REFERENCIA"]),
-      desc: getCol(normalizedRow, headers, ["DESCRIÇÃO", "DESCRICAO", "DESC"]),
+      // "DESCONTO" também contém "DESC": não pode virar descrição.
+      desc: getCol(normalizedRow, headers, ["DESCRIÇÃO", "DESCRICAO", "DESC"], "DESCONTO"),
       preco1: getCol(normalizedRow, headers, ["PREÇO 1", "PRECO 1", "PREÇO1", "PRECO1"]),
       preco2: getCol(normalizedRow, headers, ["PREÇO 2", "PRECO 2", "PREÇO2", "PRECO2"]),
       quantidadeMinima: getCol(normalizedRow, headers, [
@@ -86,7 +111,12 @@ function parseAba(sheet: XLSX.WorkSheet): ProdutoImportRow[] {
         "MULTIPLO",
         "MULTIPLOS",
       ]),
-    });
+      desconto: getCol(normalizedRow, headers, ["DESCONTO"]),
+    };
+    // Legenda ou nota no rodapé: texto sem nenhum número na coluna do código e
+    // sem referência, descrição nem preço.
+    if (!/\d/.test(codigo) && !produto.ref && !produto.desc && !produto.preco1 && !produto.preco2) continue;
+    produtos.push(produto);
   }
   return produtos;
 }

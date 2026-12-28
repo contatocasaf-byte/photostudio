@@ -25,6 +25,8 @@ import { raioEfetivoRetangulo, tracarRetanguloArredondado, tracarTriangulo } fro
 import { contornosArredondados, fundosDosCards } from "../../core/fundosDoCard";
 import { resolveCardFieldDisplayText, type PreviewPage } from "../../core/reflow";
 import { loadImage } from "@/lib/loadImage";
+import type { Faixa } from "../../core/agruparFaixas";
+import { camposDoCard, renderTabelaCanvas, tabelaDoCard } from "../../core/tabelaFaixas";
 import { fitImageOnCanvas, loadImageToCanvas } from "@/lib/fitImageOnCanvas";
 
 // 1000px ainda encolhia a página padrão (1240x1754) pra ~57% do
@@ -315,6 +317,42 @@ function CardTextField({
       y={ORIGIN + (originY + cfg.y * cardScale - folga) * scale}
       width={(cfg.maxW * cardScale + 2 * folga) * scale}
       height={(canvas.height / STAGE_PIXEL_RATIO) * scale}
+      listening={false}
+    />
+  );
+}
+
+// Tabela de preços por quantidade do card (ver core/tabelaFaixas.ts).
+function CardTableField({
+  cfg,
+  faixas,
+  originX,
+  originY,
+  scale,
+  cardScale,
+  fontsTick,
+}: {
+  cfg: CardTextElementConfig;
+  faixas: Faixa[];
+  originX: number;
+  originY: number;
+  scale: number;
+  cardScale: number;
+  fontsTick: number;
+}) {
+  const bitmap = useMemo(
+    () => renderTabelaCanvas(cfg, faixas, cardScale, STAGE_PIXEL_RATIO),
+    // fontsTick: redesenha quando a fonte real termina de carregar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cfg, faixas, cardScale, fontsTick]
+  );
+  return (
+    <KonvaImage
+      image={bitmap.canvas}
+      x={ORIGIN + (originX + cfg.x * cardScale) * scale}
+      y={ORIGIN + (originY + cfg.y * cardScale) * scale}
+      width={bitmap.largura * scale}
+      height={bitmap.altura * scale}
       listening={false}
     />
   );
@@ -621,7 +659,8 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
             const originX = margens.left + card.x;
             const originY = margens.top + card.y;
 
-            const campos = CARD_FIELD_DEFS.filter((d) => cardTemplate.camposHabilitados.includes(d.key)).map((def) => {
+            const visiveis = camposDoCard(cardTemplate, card.product);
+            const campos = CARD_FIELD_DEFS.filter((d) => visiveis.includes(d.key)).map((def) => {
               const cfg = cardTemplate.layout[def.key];
               if (!cfg) return null;
               const key = `${card.product.id}-${def.key}`;
@@ -687,7 +726,21 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
                   fontsTick={fontsTick}
                 />
               ));
-            return [...campos, ...textos];
+            // Tabela por cima de tudo, no lugar dos preços.
+            const cfgTabela = tabelaDoCard(cardTemplate, card.product);
+            const tabela = cfgTabela ? (
+              <CardTableField
+                key={`${card.product.id}-tabela`}
+                cfg={cfgTabela}
+                faixas={card.product.faixas!}
+                originX={originX}
+                originY={originY}
+                scale={scale}
+                cardScale={page.cardScale}
+                fontsTick={fontsTick}
+              />
+            ) : null;
+            return [...campos, ...textos, tabela];
           })}
       </Layer>
     </Stage>

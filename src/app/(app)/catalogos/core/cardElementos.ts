@@ -39,6 +39,10 @@ export function alturaCaixaTexto(cfg: Pick<CardTextElementConfig, "maxLines" | "
 // Largura e altura (px do card) de qualquer elemento do card — foto/forma
 // (w x h) ou texto (largura máxima x altura da caixa). Usado pra centralizar.
 export function tamanhoDoElemento(cfg: Partial<CardTextElementConfig & { w: number }>): { w: number; h: number } {
+  // Tabela de quantidades: altura do exemplo do editor (cabeçalho + 3 faixas).
+  if (cfg.tabela && typeof cfg.maxW === "number" && typeof cfg.fontSize === "number") {
+    return { w: cfg.maxW, h: Math.round(cfg.fontSize * 1.7 * (cfg.tabela.cabecalho ? 4 : 3)) };
+  }
   if (typeof cfg.maxW === "number" && typeof cfg.fontSize === "number") {
     return { w: cfg.maxW, h: alturaCaixaTexto({ maxLines: cfg.maxLines ?? 1, fontSize: cfg.fontSize, h: cfg.h }) };
   }

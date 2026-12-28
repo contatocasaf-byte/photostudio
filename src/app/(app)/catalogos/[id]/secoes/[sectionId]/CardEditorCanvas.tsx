@@ -21,6 +21,7 @@ import { contornoResolvido, margemContornoTexto, tracoDoEstilo } from "../../../
 import { corComOpacidade } from "../../../core/cor";
 import { alturaAutomaticaTexto, alturaCaixaTexto, chaveTexto, expandirPorGrupo, listarTextosVisiveis } from "../../../core/cardElementos";
 import { raioEfetivoRetangulo, tracarTriangulo } from "../../../core/formaArredondada";
+import { FAIXAS_EXEMPLO, renderTabelaCanvas } from "../../../core/tabelaFaixas";
 import { drawTextFit } from "@/lib/canvasText";
 import { desenharPrecoDestacado } from "@/lib/precoDestacado";
 import { ensureFontsLoaded } from "@/lib/fonts/fontLoader";
@@ -229,6 +230,57 @@ function TextFieldNode({
           x: Math.round((node.x() - ORIGIN) / scale) + m,
           ...(mudouAltura ? { h: newH, y: Math.round((node.y() - ORIGIN) / scale) + m } : {}),
         });
+      }}
+    />
+  );
+}
+
+// Tabela de preços por quantidade, com faixas de exemplo. Arrasta e muda de
+// largura (laterais); a altura vem do número de faixas.
+function TableFieldNode({
+  fieldKey,
+  cfg,
+  scale,
+  selected,
+  onSelect,
+  onUpdate,
+  registerRef,
+  onDragStart,
+  fontsTick,
+}: NodeProps & {
+  fieldKey: string;
+  cfg: CardTextElementConfig;
+  onUpdate: (patch: Partial<CardTextElementConfig>) => void;
+  fontsTick: number;
+}) {
+  const bitmap = useMemo(
+    () => renderTabelaCanvas(cfg, FAIXAS_EXEMPLO, 1, 2),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cfg, fontsTick]
+  );
+  const posicao = (node: Konva.Node) => ({ x: Math.round((node.x() - ORIGIN) / scale), y: Math.round((node.y() - ORIGIN) / scale) });
+  return (
+    <KonvaImage
+      ref={(node) => registerRef(fieldKey, node)}
+      image={bitmap.canvas}
+      x={ORIGIN + cfg.x * scale}
+      y={ORIGIN + cfg.y * scale}
+      width={bitmap.largura * scale}
+      height={bitmap.altura * scale}
+      stroke={selected ? "#4fc3f7" : undefined}
+      strokeWidth={selected ? 2 : 0}
+      draggable
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragStart={onDragStart}
+      onDragMove={(e) => onUpdate(posicao(e.target))}
+      onDragEnd={(e) => onUpdate(posicao(e.target))}
+      onTransform={(e) => {
+        const node = e.target;
+        const maxW = Math.max(MIN_FIELD_SIZE, Math.round((node.width() * node.scaleX()) / scale));
+        node.scaleX(1);
+        node.scaleY(1);
+        onUpdate({ maxW, x: posicao(node).x });
       }}
     />
   );
@@ -546,6 +598,20 @@ function GhostCard({
           );
         }
         const tc = cfg as CardTextElementConfig;
+        if (def.type === "table") {
+          const tabela = renderTabelaCanvas(tc, FAIXAS_EXEMPLO, 1, 2);
+          return (
+            <KonvaImage
+              key={def.key}
+              image={tabela.canvas}
+              x={tc.x * scale}
+              y={tc.y * scale}
+              width={tabela.largura * scale}
+              height={tabela.altura * scale}
+              listening={false}
+            />
+          );
+        }
         const preview = renderTextPreview(tc, substitutePlaceholders(tc.text ?? "{valor}", def.sampleText ?? ""));
         return (
           <KonvaImage
@@ -839,7 +905,9 @@ export default function CardEditorCanvas({
   const enabledAnchors =
     selectionCount > 1
       ? []
-      : isFreeResize
+      : selectedDef?.type === "table"
+        ? (["middle-left", "middle-right"] as const)
+        : isFreeResize
         ? (["top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center", "middle-left", "middle-right"] as const)
         : (["middle-left", "middle-right", "top-center", "bottom-center"] as const);
   const stageW = (gutterMode ? ghostDefaultX + canvasW + ORIGIN : canvasW + ORIGIN * 2) + origem.x;
@@ -906,6 +974,19 @@ export default function CardEditorCanvas({
               onUpdate={aoAtualizar(def.key, (patch: CardElementConfig) => updateField(def.key, patch))}
               registerRef={registerRef}
               onDragStart={(e) => redirecionarArraste(def.key, e)}
+            />
+          ) : def.type === "table" ? (
+            <TableFieldNode
+              key={def.key}
+              fieldKey={def.key}
+              cfg={layout[def.key] as CardTextElementConfig}
+              scale={scale}
+              selected={selectedKeys.includes(def.key)}
+              onSelect={(e) => selectField(def.key, e)}
+              onUpdate={aoAtualizar(def.key, (patch: CardElementConfig) => updateField(def.key, patch))}
+              registerRef={registerRef}
+              onDragStart={() => iniciarArraste(def.key)}
+              fontsTick={fontsTick}
             />
           ) : (
             <TextFieldNode

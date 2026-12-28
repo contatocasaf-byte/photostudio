@@ -23,6 +23,7 @@ import {
   type EstiloContorno,
 } from "../../../core/contorno";
 import { mmToPx, pxToMm } from "../../../core/pageConfig";
+import { COLUNAS_TABELA, defaultTabelaOpcoes, type TabelaOpcoes } from "../../../core/tabelaFaixas";
 import type { TextAlign } from "@/lib/canvasText";
 import FontPicker from "@/components/fonts/FontPicker";
 
@@ -949,6 +950,17 @@ export function SelectedElementPanel({
         </>
       )}
 
+      {selectionCount === 1 && selectedDef && selectedDef.type === "table" && (
+        <TableProperties
+          label={selectedDef.label}
+          cfg={layout[selectedDef.key] as CardTextElementConfig}
+          unit={unit}
+          toDisplay={toDisplay}
+          fromDisplay={fromDisplay}
+          onUpdate={(patch) => onUpdateField(selectedDef.key, patch)}
+        />
+      )}
+
       {selectionCount === 1 && selectedDef && selectedDef.type === "text" && (
         <TextProperties
           label={selectedDef.label}
@@ -961,6 +973,121 @@ export function SelectedElementPanel({
         />
       )}
     </PanelCard>
+  );
+}
+
+// Opções da tabela de preços por quantidade (ver core/tabelaFaixas.ts).
+function TableProperties({
+  label,
+  cfg,
+  unit,
+  toDisplay,
+  fromDisplay,
+  onUpdate,
+}: {
+  label: string;
+  cfg: CardTextElementConfig;
+  unit: "px" | "mm";
+  toDisplay: (px: number) => number;
+  fromDisplay: (v: number) => number;
+  onUpdate: (patch: Partial<CardTextElementConfig>) => void;
+}) {
+  const padrao = defaultTabelaOpcoes();
+  const op: TabelaOpcoes = {
+    ...padrao,
+    ...cfg.tabela,
+    colunas: { ...padrao.colunas, ...cfg.tabela?.colunas },
+    titulos: { ...padrao.titulos, ...cfg.tabela?.titulos },
+  };
+  const mudar = (patch: Partial<TabelaOpcoes>) => onUpdate({ tabela: { ...op, ...patch } });
+  const botao = (ativo: boolean) =>
+    "rounded-md px-2 py-1 text-xs font-medium " + (ativo ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200");
+  const marcador = (texto: string, marcado: boolean, onChange: (v: boolean) => void) => (
+    <label className="flex items-center gap-2 text-xs text-slate-700">
+      <input type="checkbox" checked={marcado} onChange={(e) => onChange(e.target.checked)} />
+      {texto}
+    </label>
+  );
+  const entrada = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm";
+
+  return (
+    <>
+      <Secao>
+        <p className="text-sm font-semibold text-slate-900">{label}</p>
+        <p className="mt-1 text-[11px] text-slate-400">
+          Aparece só nos produtos com 2 preços ou mais, no lugar de Preço 1, Preço 2 e Quantidade. Os valores aqui são de exemplo.
+        </p>
+      </Secao>
+
+      <Secao titulo="Colunas e títulos">
+        <div className="flex flex-col gap-2">
+          {COLUNAS_TABELA.map((c) => (
+            <div key={c.key} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                aria-label={`Mostrar coluna ${c.label}`}
+                checked={op.colunas[c.key]}
+                onChange={(e) => mudar({ colunas: { ...op.colunas, [c.key]: e.target.checked } })}
+              />
+              <input
+                key={op.titulos[c.key]}
+                defaultValue={op.titulos[c.key]}
+                aria-label={`Título da coluna ${c.label}`}
+                onBlur={(e) => mudar({ titulos: { ...op.titulos, [c.key]: e.target.value } })}
+                className={entrada}
+              />
+            </div>
+          ))}
+          {marcador("Mostrar linha de títulos", op.cabecalho, (cabecalho) => mudar({ cabecalho }))}
+        </div>
+      </Secao>
+
+      <Secao titulo="Texto da quantidade">
+        <input key={op.textoQtd} defaultValue={op.textoQtd} onBlur={(e) => mudar({ textoQtd: e.target.value })} className={entrada} />
+        <p className="mt-1 text-[11px] text-slate-400">
+          <code className="rounded bg-slate-100 px-1 py-0.5">{"{qtd}"}</code> é a quantidade da faixa.
+        </p>
+      </Secao>
+
+      <Secao titulo="Fonte">
+        <div className="flex flex-col gap-3">
+          <FontPicker
+            family={cfg.fontFamily ?? DEFAULT_FONT_FAMILY}
+            weight={cfg.fontWeight === "bold" ? 700 : 400}
+            onSelect={(fam, w) => onUpdate({ fontFamily: fam, fontWeight: w === 700 ? "bold" : "normal" })}
+          />
+          <NumberField label="Tamanho da fonte (px)" value={cfg.fontSize} onCommit={(v) => onUpdate({ fontSize: Math.max(6, v) })} />
+          <div className="grid grid-cols-2 gap-1">
+            <button onClick={() => onUpdate({ fontWeight: "normal" })} className={botao(cfg.fontWeight !== "bold")}>
+              Normal
+            </button>
+            <button onClick={() => onUpdate({ fontWeight: "bold" })} className={botao(cfg.fontWeight === "bold")}>
+              Negrito
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-400">Se o texto não couber na largura, a fonte da tabela encolhe sozinha.</p>
+        </div>
+      </Secao>
+
+      <Secao titulo="Cores">
+        <div className="flex flex-col gap-2">
+          <ColorField label="Texto" value={cfg.color} onChange={(color) => onUpdate({ color })} />
+          <ColorField label="Fundo das linhas" value={op.corLinha} onChange={(corLinha) => mudar({ corLinha })} />
+          <ColorField label="Fundo dos títulos" value={op.corCabecalho} onChange={(corCabecalho) => mudar({ corCabecalho })} />
+          <ColorField label="Texto dos títulos" value={op.corTextoCabecalho} onChange={(corTextoCabecalho) => mudar({ corTextoCabecalho })} />
+          {marcador("Destacar o melhor preço", op.destacarMelhor, (destacarMelhor) => mudar({ destacarMelhor }))}
+          <ColorField label="Fundo do destaque" value={op.corDestaque} onChange={(corDestaque) => mudar({ corDestaque })} />
+        </div>
+      </Secao>
+
+      <Secao titulo="Posição e largura">
+        <div className="flex flex-col gap-2">
+          <NumberField label={`Posição X (${unit})`} value={toDisplay(cfg.x)} onCommit={(v) => onUpdate({ x: fromDisplay(v) })} />
+          <NumberField label={`Posição Y (${unit})`} value={toDisplay(cfg.y)} onCommit={(v) => onUpdate({ y: fromDisplay(v) })} />
+          <NumberField label={`Largura (${unit})`} value={toDisplay(cfg.maxW)} onCommit={(v) => onUpdate({ maxW: Math.max(40, fromDisplay(v)) })} />
+        </div>
+      </Secao>
+    </>
   );
 }
 
