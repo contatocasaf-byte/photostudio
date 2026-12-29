@@ -34,7 +34,7 @@ export default function StudioClient({ acessos }: { acessos: StudioAcessos }) {
     <div className={tab === "renomear" ? "max-w-5xl" : "max-w-3xl"}>
       <h1 className="text-lg font-semibold text-slate-900">Studio de Produtos</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Remoção de fundo, editor, aplicador de marca d&apos;água, renomeador e comparador de pastas.
+        Aplicador de marca d&apos;água, renomeador e comparador de pastas.
       </p>
 
       <div className="mt-4 flex gap-2 border-b border-slate-200">
