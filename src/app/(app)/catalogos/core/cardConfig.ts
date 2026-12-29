@@ -111,6 +111,13 @@ export type CardTextElementConfig = {
   // "R$" e os centavos menores no alto (ver lib/precoDestacado.ts). Ausente ou
   // "normal" = texto comum, como sempre.
   precoEstilo?: "normal" | "destacado";
+  // Só em preço destacado: R$ e centavos alinhados pela base (ausente = no alto).
+  precoNaBase?: boolean;
+  // Só em campo de várias linhas (descrição): o que fazer com as linhas que sobram
+  // no produto (ver elementosDoCard em reflow.ts). Ausente = manter o espaço.
+  linhasSobrando?: "subir" | "centralizar";
+  // Só em texto livre: mostrar só nos produtos com/sem tabela. Ausente = sempre.
+  quando?: QuandoMostrar;
   // Só no campo "tabela_faixas": colunas, títulos e cores da tabela.
   tabela?: TabelaOpcoes;
   // Id do grupo (ver cardElementos.ts).
@@ -261,6 +268,8 @@ export const CARD_SHAPE_TYPES: { value: CardShapeType; label: string }[] = [
   { value: "triangulo", label: "Triângulo" },
 ];
 
+export type QuandoMostrar = "sem_tabela" | "com_tabela";
+
 export type CardShape = {
   id: string;
   type: CardShapeType;
@@ -284,6 +293,8 @@ export type CardShape = {
   contornoEstilo?: EstiloContorno;
   // Id do grupo (ver cardElementos.ts).
   grupo?: string;
+  // Mostrar só nos produtos com/sem tabela de quantidades. Ausente = sempre.
+  quando?: QuandoMostrar;
 };
 
 // Só as formas ligadas (sem `oculto`) — o que o editor desenha, a visualização

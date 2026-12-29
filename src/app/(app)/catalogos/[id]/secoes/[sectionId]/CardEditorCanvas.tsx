@@ -63,7 +63,7 @@ function renderTextPreview(cfg: CardTextElementConfig, sampleText: string): HTML
   const ctx = canvas.getContext("2d")!;
   if (
     cfg.precoEstilo === "destacado" &&
-    desenharPrecoDestacado(ctx, sampleText, cfg.fontFamily ?? DEFAULT_FONT_FAMILY, cfg.fontWeight, cfg.fontSize, cfg.maxW, m, m, cfg.color, cfg.align, 8, contorno)
+    desenharPrecoDestacado(ctx, sampleText, cfg.fontFamily ?? DEFAULT_FONT_FAMILY, cfg.fontWeight, cfg.fontSize, cfg.maxW, m, m, cfg.color, cfg.align, 8, contorno, cfg.precoNaBase)
   ) {
     return canvas;
   }
@@ -187,7 +187,7 @@ function TextFieldNode({
   const previewCanvas = useMemo(
     () => renderTextPreview(cfg, substitutePlaceholders(cfg.text ?? "{valor}", sampleText)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cfg.text, cfg.fontSize, cfg.maxW, cfg.color, cfg.align, cfg.maxLines, cfg.h, cfg.fontWeight, cfg.fontFamily, cfg.precoEstilo, cfg.contornoCor, cfg.contornoOpacidade, cfg.contornoEspessura, sampleText, fontsTick]
+    [cfg.text, cfg.fontSize, cfg.maxW, cfg.color, cfg.align, cfg.maxLines, cfg.h, cfg.fontWeight, cfg.fontFamily, cfg.precoEstilo, cfg.precoNaBase, cfg.contornoCor, cfg.contornoOpacidade, cfg.contornoEspessura, sampleText, fontsTick]
   );
   const alturaCaixa = alturaCaixaTexto(cfg);
   // Folga do contorno (0 sem contorno): o nó fica `m` maior pra cada lado.

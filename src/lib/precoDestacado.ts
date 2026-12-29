@@ -45,7 +45,7 @@ function montarPartes(p: PartesPreco, s: number): Parte[] {
 // inteiro cabe em `maxW`; as partes saem alinhadas pelo topo em `y`.
 export function layoutPreco(
   p: PartesPreco,
-  opts: { tamanhoMax: number; piso: number; maxW: number; x: number; y: number; align: "left" | "center" | "right" | "justify" },
+  opts: { tamanhoMax: number; piso: number; maxW: number; x: number; y: number; align: "left" | "center" | "right" | "justify"; naBase?: boolean },
   medir: (texto: string, tamanho: number) => number,
   ascent: (tamanho: number) => number
 ): ParteDesenhada[] {
@@ -67,7 +67,8 @@ export function layoutPreco(
 
   const out: ParteDesenhada[] = [];
   for (const parte of montarPartes(p, usado)) {
-    out.push({ texto: parte.texto, tamanho: parte.tam, x: cursor, baselineY: opts.y + ascent(parte.tam) });
+    // Na base: as partes pequenas descem até a linha de base do valor inteiro.
+    out.push({ texto: parte.texto, tamanho: parte.tam, x: cursor, baselineY: opts.y + ascent(opts.naBase ? usado : parte.tam) });
     cursor += medir(parte.texto, parte.tam) + parte.folga;
   }
   return out;
@@ -87,7 +88,8 @@ export function desenharPrecoDestacado(
   fill: string,
   align: "left" | "center" | "right" | "justify",
   piso = 8,
-  contorno?: ContornoTexto
+  contorno?: ContornoTexto,
+  naBase = false
 ): boolean {
   const partes = separarPreco(texto);
   if (!partes) return false;
@@ -101,7 +103,7 @@ export function desenharPrecoDestacado(
     return ctx.measureText("Ag").actualBoundingBoxAscent || tam * 0.8;
   };
 
-  const ops = layoutPreco(partes, { tamanhoMax, piso, maxW, x, y, align }, medir, ascent);
+  const ops = layoutPreco(partes, { tamanhoMax, piso, maxW, x, y, align, naBase }, medir, ascent);
   ctx.fillStyle = fill;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";

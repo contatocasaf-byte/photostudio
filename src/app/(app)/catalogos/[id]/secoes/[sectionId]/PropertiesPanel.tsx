@@ -13,6 +13,7 @@ import {
   type CardShape,
   type CardShapeType,
   type CardTextElementConfig,
+  type QuandoMostrar,
 } from "../../../core/cardConfig";
 import { alturaAutomaticaTexto, alturaCaixaTexto, chaveTexto, listarTextos, tamanhoDoElemento } from "../../../core/cardElementos";
 import {
@@ -804,6 +805,18 @@ export function SelectedElementPanel({
 
       {selectionCount >= 1 && <BarraDeAcoes acoes={acoes} />}
 
+      {selectedShapeIds.length >= 1 && (
+        <QuandoSecao
+          valores={selectedShapeIds.map((id) => shapes.find((f) => f.id === id)?.quando ?? (layout[chaveTexto(id)] as CardTextElementConfig | undefined)?.quando)}
+          onChange={(quando) => {
+            for (const id of selectedShapeIds) {
+              if (shapes.some((f) => f.id === id)) onUpdateShape(id, { quando });
+              else onUpdateTexto(id, { quando });
+            }
+          }}
+        />
+      )}
+
       {selectionCount > 1 && (
         <>
           <Secao titulo="Posição da seleção">
@@ -976,6 +989,64 @@ export function SelectedElementPanel({
   );
 }
 
+// Número que pode ficar no automático (undefined).
+function CampoAutomatico({
+  label,
+  value,
+  automatico,
+  onCommit,
+}: {
+  label: string;
+  value: number | undefined;
+  automatico: number;
+  onCommit: (v: number | undefined) => void;
+}) {
+  return (
+    <div>
+      {/* Só grava se mudou: sair do campo sem editar não tira do automático. */}
+      <NumberField label={label} value={value ?? automatico} onCommit={(v) => v !== Math.round(value ?? automatico) && onCommit(v)} />
+      <button
+        onClick={() => onCommit(undefined)}
+        disabled={value === undefined}
+        className="mt-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Automático
+      </button>
+    </div>
+  );
+}
+
+// Formas e textos livres: em quais produtos o elemento aparece.
+function QuandoSecao({ valores, onChange }: { valores: (QuandoMostrar | undefined)[]; onChange: (v: QuandoMostrar | undefined) => void }) {
+  const comum = valores.every((v) => v === valores[0]) ? (valores[0] ?? "sempre") : null;
+  const opcoes: { value: QuandoMostrar | "sempre"; label: string }[] = [
+    { value: "sempre", label: "Sempre" },
+    { value: "sem_tabela", label: "Só sem tabela" },
+    { value: "com_tabela", label: "Só com tabela" },
+  ];
+  return (
+    <Secao titulo="Mostrar">
+      <div className="grid grid-cols-3 gap-1">
+        {opcoes.map((o) => (
+          <button
+            key={o.value}
+            onClick={() => onChange(o.value === "sempre" ? undefined : o.value)}
+            className={
+              "rounded-md px-1 py-1 text-[11px] font-medium " +
+              (comum === o.value ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200")
+            }
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        &quot;Só sem tabela&quot;: some nos produtos com preço por quantidade (ex.: rótulos e faixas dos preços).
+      </p>
+    </Secao>
+  );
+}
+
 // Opções da tabela de preços por quantidade (ver core/tabelaFaixas.ts).
 function TableProperties({
   label,
@@ -1065,6 +1136,18 @@ function TableProperties({
               Negrito
             </button>
           </div>
+          <CampoAutomatico
+            label="Tamanho dos títulos (px)"
+            value={op.tamanhoTitulo}
+            automatico={Math.round(cfg.fontSize * 0.85)}
+            onCommit={(v) => mudar({ tamanhoTitulo: v === undefined ? undefined : Math.max(6, v) })}
+          />
+          <CampoAutomatico
+            label="Altura das linhas (px)"
+            value={op.alturaLinha}
+            automatico={Math.round(cfg.fontSize * 1.7)}
+            onCommit={(v) => mudar({ alturaLinha: v === undefined ? undefined : Math.max(8, v) })}
+          />
           <p className="text-[11px] text-slate-400">Se o texto não couber na largura, a fonte da tabela encolhe sozinha.</p>
         </div>
       </Secao>
@@ -1329,9 +1412,40 @@ function TextProperties({
               Centavos pequenos
             </button>
           </div>
+          {cfg.precoEstilo === "destacado" && (
+            <div className="mt-2">
+              <label className="text-xs text-slate-500">R$ e centavos</label>
+              <div className="mt-1 grid grid-cols-2 gap-1">
+                <button onClick={() => onUpdate({ precoNaBase: undefined })} className={botao(!cfg.precoNaBase)}>
+                  No alto
+                </button>
+                <button onClick={() => onUpdate({ precoNaBase: true })} className={botao(!!cfg.precoNaBase)}>
+                  Na base
+                </button>
+              </div>
+            </div>
+          )}
           <p className="mt-1 text-[11px] text-slate-400">
-            O valor inteiro fica grande (é o &quot;Tamanho da fonte&quot;) e o R$ e os centavos saem menores, alinhados pelo topo. Um rótulo no texto,
+            O valor inteiro fica grande (é o &quot;Tamanho da fonte&quot;) e o R$ e os centavos saem menores (no alto ou na base, conforme a escolha acima). Um rótulo no texto,
             como &quot;Preço SP: {"{valor}"}&quot;, também sai pequeno.
+          </p>
+        </Secao>
+      )}
+
+      {!livre && !ehPreco && cfg.maxLines > 1 && (
+        <Secao titulo="Quando sobrar linha">
+          <select
+            value={cfg.linhasSobrando ?? ""}
+            onChange={(e) => onUpdate({ linhasSobrando: (e.target.value || undefined) as CardTextElementConfig["linhasSobrando"] })}
+            className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Manter o espaço</option>
+            <option value="subir">Subir o que está abaixo</option>
+            <option value="centralizar">Subir e centralizar no card</option>
+          </select>
+          <p className="mt-1 text-[11px] text-slate-400">
+            Vale para os produtos em que o texto usa menos que {cfg.maxLines} linhas. O que encosta no topo ou na base do card não sai do lugar. O
+            resultado aparece na visualização; aqui no editor o desenho não muda.
           </p>
         </Secao>
       )}

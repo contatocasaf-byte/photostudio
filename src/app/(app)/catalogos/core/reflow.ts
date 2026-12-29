@@ -14,9 +14,12 @@
 import { wrapTextToLines } from "@/lib/canvasText";
 import { escalarCardTemplate } from "./escalarCard";
 import {
+  CARD_FIELD_DEFS,
   fontPairsFromCardLayout,
+  formasVisiveis,
   substitutePlaceholders,
   type CardBorda,
+  type CardElementConfig,
   type CardFieldKey,
   type CardLayout,
   type CardShape,
@@ -32,7 +35,8 @@ import {
   type PageTipo,
 } from "./pageConfig";
 import type { ProductRow } from "../produtos/actions";
-import { montarTabela, tabelaDoCard } from "./tabelaFaixas";
+import { camposDoCard, montarTabela, tabelaDoCard } from "./tabelaFaixas";
+import { listarTextosVisiveis, type CardTexto } from "./cardElementos";
 
 export type CardTemplateInput = {
   layout: CardLayout;
@@ -213,6 +217,102 @@ function computeLineHeight(ctx: CanvasRenderingContext2D, fontSize: number, font
   return (ascent + descent) * 1.15;
 }
 
+// O QUE UM CARD DESENHA para um produto: campos, textos livres, formas e tabela,
+// já sem o que não se aplica a ele e nas posições finais. Visualização, JPG e PDF
+// usam esta lista; o editor mostra o desenho "cru".
+export type ElementosDoCard = {
+  campos: { key: CardFieldKey; cfg: CardElementConfig }[];
+  textos: CardTexto[];
+  formas: CardShape[];
+  tabela: CardTextElementConfig | null;
+};
+
+type Caixa = { x: number; y: number; w: number; h: number };
+
+export function elementosDoCard(molde: CardTemplateInput, product: ProductRow): ElementosDoCard {
+  const tabela = tabelaDoCard(molde, product);
+  const aparece = (e: { quando?: "sem_tabela" | "com_tabela" }) => !e.quando || e.quando === (tabela ? "com_tabela" : "sem_tabela");
+  const visiveis = camposDoCard(molde, product);
+  const base: ElementosDoCard = {
+    campos: CARD_FIELD_DEFS.filter((d) => d.type !== "table" && visiveis.includes(d.key) && molde.layout[d.key]).map((d) => ({
+      key: d.key,
+      cfg: molde.layout[d.key] as CardElementConfig,
+    })),
+    textos: listarTextosVisiveis(molde.layout).filter(aparece),
+    formas: formasVisiveis(molde.shapes).filter(aparece),
+    tabela,
+  };
+  return reacomodar(molde, product, base);
+}
+
+// Descrição com menos linhas que o reservado: sobe o que está abaixo dela e,
+// se pedido, centraliza o conteúdo na altura do card.
+function reacomodar(molde: CardTemplateInput, product: ProductRow, base: ElementosDoCard): ElementosDoCard {
+  const alvo = base.campos.find((c) => (c.cfg as CardTextElementConfig).linhasSobrando);
+  if (!alvo || typeof document === "undefined") return base;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return base;
+
+  const cfg = alvo.cfg as CardTextElementConfig;
+  const texto = resolveCardFieldDisplayText(alvo.key, cfg, product);
+  ctx.font = `${cfg.fontWeight === "bold" ? "bold " : ""}${cfg.fontSize}px "${cfg.fontFamily ?? "Arial"}", Arial`;
+  // 3% de folga: a métrica do PDF difere um pouco; na dúvida, conta mais uma linha.
+  const linhas = texto ? wrapTextToLines(ctx, texto, cfg.maxW * 0.97, 999, false).lines.length : 0;
+  const usadas = Math.min(linhas, cfg.maxLines);
+  const linha = computeLineHeight(ctx, cfg.fontSize, cfg.fontWeight ?? "normal");
+  const sobra = (cfg.maxLines - usadas) * linha;
+  const fimTexto = cfg.y + usadas * linha;
+  const H = molde.alturaMinima;
+
+  const caixaDoTexto = (t: CardTextElementConfig): Caixa => ({ x: t.x, y: t.y, w: t.maxW, h: t.fontSize * 1.25 });
+  const caixas = new Map<object, Caixa>();
+  for (const c of base.campos) {
+    if (c === alvo) continue;
+    const v = c.cfg;
+    caixas.set(v, typeof v.w === "number" ? { x: v.x!, y: v.y!, w: v.w, h: v.h! } : caixaDoTexto(v as CardTextElementConfig));
+  }
+  for (const t of base.textos) caixas.set(t, caixaDoTexto(t));
+  for (const f of base.formas) caixas.set(f, f);
+  if (base.tabela) caixas.set(base.tabela, { x: base.tabela.x, y: base.tabela.y, w: base.tabela.maxW, h: montarTabela(base.tabela, product.faixas!).altura });
+
+  // Encostado no topo/base do card (faixas, rodapés) ou quase do tamanho dele
+  // (molduras, fundos): não sai do lugar.
+  const ancorado = (c: Caixa) => c.h >= 0.8 * H || c.y <= 1 || c.y + c.h >= H - 1;
+  const soltos = [...caixas].filter(([, c]) => !ancorado(c));
+  const abaixo = soltos.filter(([, c]) => c.y >= cfg.y + linha && c.x < cfg.x + cfg.maxW && c.x + c.w > cfg.x);
+  // Nunca sobe a ponto de encostar no texto que ficou.
+  const subida = abaixo.length ? Math.max(0, Math.min(sobra, Math.min(...abaixo.map(([, c]) => c.y)) - fimTexto - 2)) : 0;
+  const dy = new Map<object, number>(abaixo.map(([e]) => [e, -subida]));
+
+  let descer = 0;
+  if (cfg.linhasSobrando === "centralizar") {
+    const faixasFixas = [...caixas.values()].filter((c) => c.h < 0.8 * H);
+    const topo = Math.max(0, ...faixasFixas.filter((c) => c.y <= 1).map((c) => c.y + c.h));
+    const fundo = Math.min(H, ...faixasFixas.filter((c) => c.y + c.h >= H - 1).map((c) => c.y));
+    const ys = soltos.map(([e, c]) => ({ y: c.y + (dy.get(e) ?? 0), fim: c.y + c.h + (dy.get(e) ?? 0) }));
+    const min = Math.min(cfg.y, ...ys.map((c) => c.y));
+    const max = Math.max(fimTexto, ...ys.map((c) => c.fim));
+    descer = Math.round(topo + (fundo - topo - (max - min)) / 2 - min);
+    for (const [e] of soltos) dy.set(e, (dy.get(e) ?? 0) + descer);
+  }
+
+  const mover = <T extends object>(e: T, extra = 0): T => {
+    const d = (dy.get(e) ?? 0) + extra;
+    return d ? { ...e, y: (e as { y: number }).y + d } : e;
+  };
+  return {
+    campos: base.campos.map((c) => ({ key: c.key, cfg: c === alvo ? mover(c.cfg as CardElementConfig & object, descer) : mover(c.cfg) })),
+    textos: base.textos.map((t) => mover(t)),
+    formas: base.formas.map((f) => mover(f)),
+    tabela: base.tabela ? mover(base.tabela) : null,
+  };
+}
+
+// Uma forma do molde como ela sai NESTE card (null = não sai nele).
+export function formaNoCard(card: PositionedCard, id: string): CardShape | null {
+  return elementosDoCard(card.cardTemplate, card.product).formas.find((f) => f.id === id) ?? null;
+}
+
 // Altura real do card pra ESSE produto específico: altura_minima,
 // exceto se o campo "altura_cresce_com" precisar de mais linhas do que
 // o `maxLines` desenhado no card-molde (a "reserva" de espaço pro
@@ -221,8 +321,8 @@ function computeLineHeight(ctx: CanvasRenderingContext2D, fontSize: number, font
 export function calcularAlturaCard(cardTemplate: CardTemplateInput, product: ProductRow): number {
   const altura = alturaPeloTexto(cardTemplate, product);
   // A tabela de quantidades também estica o card quando passa da borda de baixo.
-  const cfg = tabelaDoCard(cardTemplate, product);
-  if (!cfg) return altura;
+  if (!tabelaDoCard(cardTemplate, product)) return altura;
+  const cfg = elementosDoCard(cardTemplate, product).tabela!;
   return Math.max(altura, cfg.y + montarTabela(cfg, product.faixas!).altura + 4);
 }
 

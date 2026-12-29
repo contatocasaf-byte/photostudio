@@ -10,11 +10,10 @@
 import type { TextAlign } from "@/lib/canvasText";
 import { CARD_FIELD_DEFS, DEFAULT_FONT_FAMILY, formasVisiveis, type CardImageElementConfig, type CardShapeType, type CardTextElementConfig } from "./cardConfig";
 import { PAGE_FIELD_DEFS, substitutePlaceholders, type PageImageElementConfig, type PageShapeType, type PageTextElementConfig } from "./pageConfig";
-import { listarTextosVisiveis } from "./cardElementos";
 import { contornoAtivo, contornoParaPdf, type EstiloContorno } from "./contorno";
 import { contornosArredondados, fundosDosCards } from "./fundosDoCard";
-import { resolveCardFieldDisplayText, type PreviewPage } from "./reflow";
-import { camposDoCard, montarTabela, tabelaDoCard } from "./tabelaFaixas";
+import { elementosDoCard, formaNoCard, resolveCardFieldDisplayText, type PreviewPage } from "./reflow";
+import { montarTabela } from "./tabelaFaixas";
 
 export type PdfImageSpec = {
   kind: "image";
@@ -52,6 +51,8 @@ export type PdfTextSpec = {
   // Preço no estilo destacado (ver lib/precoDestacado.ts) — só campos de preço
   // do card configurados assim; ausente = texto comum.
   precoEstilo?: "destacado";
+  // R$ e centavos pela base (ausente = no alto).
+  precoNaBase?: boolean;
 };
 
 export type PdfFieldSpec = PdfImageSpec | PdfTextSpec;
@@ -301,7 +302,7 @@ function buildCardShapes(page: PreviewPage): PdfShapeSpec[] {
     const uniforme = linha.every((c) => c.cardTemplate === linha[0].cardTemplate);
     if (!uniforme) {
       for (const card of linha) {
-        for (const shape of formasVisiveis(card.cardTemplate.shapes)) pushIndividual(card, shape);
+        for (const shape of elementosDoCard(card.cardTemplate, card.product).formas) pushIndividual(card, shape);
       }
       continue;
     }
@@ -311,12 +312,15 @@ function buildCardShapes(page: PreviewPage): PdfShapeSpec[] {
       // Retângulo com cantos arredondados NÃO funde em faixa única (a faixa
       // arredondaria só as pontas): cada card desenha o seu, como na tela.
       const encostaNaBorda = shape.type === "retangulo" && !(shape.raio && shape.raio > 0) && !contornoAtivo(shape) && shape.x + shape.w >= cardTemplateAtual.gutterX - 0.5;
-      if (touchingX && encostaNaBorda && linha.length > 1) {
+      // Uma faixa só quando todos os cards da linha têm a forma na mesma altura.
+      const nosCards = linha.map((card) => formaNoCard(card, shape.id));
+      const iguais = nosCards.every((s) => s !== null && s.y === nosCards[0]!.y);
+      if (touchingX && encostaNaBorda && linha.length > 1 && iguais) {
         const primeiro = linha[0];
         const ultimo = linha[linha.length - 1];
         const x0 = margens.left + primeiro.x + shape.x * cardScale;
         const x1 = margens.left + ultimo.x + shape.x * cardScale + shape.w * cardScale;
-        const yTop = margens.top + y + shape.y * cardScale;
+        const yTop = margens.top + y + nosCards[0]!.y * cardScale;
         shapes.push({
           shapeType: "retangulo",
           x: x0,
@@ -327,7 +331,10 @@ function buildCardShapes(page: PreviewPage): PdfShapeSpec[] {
           opacity: shape.opacity,
         });
       } else {
-        for (const card of linha) pushIndividual(card, shape);
+        linha.forEach((card, ci) => {
+          const forma = nosCards[ci];
+          if (forma) pushIndividual(card, forma);
+        });
       }
     }
   }
@@ -341,7 +348,7 @@ function buildTableShapes(page: PreviewPage): PdfShapeSpec[] {
   const margens = page.pageTemplate?.margens ?? { top: 0, right: 0, bottom: 0, left: 0 };
   const k = page.cardScale;
   return page.cards.flatMap((card) => {
-    const cfg = tabelaDoCard(card.cardTemplate, card.product);
+    const cfg = elementosDoCard(card.cardTemplate, card.product).tabela;
     if (!cfg) return [];
     return montarTabela(cfg, card.product.faixas!).retangulos.map((r) => ({
       shapeType: "retangulo" as const,
@@ -372,11 +379,9 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
     const originX = margens.left + card.x;
     const originY = margens.top + card.y;
 
-    const visiveis = camposDoCard(cardTemplate, card.product);
-    for (const def of CARD_FIELD_DEFS) {
-      if (!visiveis.includes(def.key)) continue;
-      const cfg = cardTemplate.layout[def.key];
-      if (!cfg) continue;
+    const elementos = elementosDoCard(cardTemplate, card.product);
+    for (const { key: campo, cfg } of elementos.campos) {
+      const def = CARD_FIELD_DEFS.find((d) => d.key === campo)!;
 
       if (def.type === "image") {
         const imgCfg = cfg as CardImageElementConfig;
@@ -419,6 +424,7 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
           maxLines: textCfg.maxLines,
           lineSpacing: 1.15,
           ...(textCfg.precoEstilo === "destacado" ? { precoEstilo: "destacado" as const } : {}),
+          ...(textCfg.precoEstilo === "destacado" && textCfg.precoNaBase ? { precoNaBase: true } : {}),
           ...contornoTextoParaPdf(textCfg, cardScale),
         });
       }
@@ -426,7 +432,7 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
 
     // Textos livres (adicionados à mão no card-molde): texto fixo, por cima dos
     // campos fixos, no mesmo espaço do card.
-    for (const t of listarTextosVisiveis(cardTemplate.layout)) {
+    for (const t of elementos.textos) {
       if (!t.text) continue;
       ops.push({
         kind: "text",
@@ -446,7 +452,7 @@ function buildCardFields(page: PreviewPage, fotoKeyByUrl: Map<string, string>): 
       });
     }
 
-    const cfgTabela = tabelaDoCard(cardTemplate, card.product);
+    const cfgTabela = elementos.tabela;
     if (cfgTabela) {
       for (const t of montarTabela(cfgTabela, card.product.faixas!).textos) {
         ops.push({

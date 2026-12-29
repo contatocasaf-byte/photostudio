@@ -17,16 +17,16 @@ import {
   type PageShape,
   type PageTextElementConfig,
 } from "../../core/pageConfig";
-import { chaveTexto, listarTextosVisiveis } from "../../core/cardElementos";
+import { chaveTexto } from "../../core/cardElementos";
 import { contornoAtivo, contornoResolvido, margemContornoTexto, tracoDoEstilo } from "../../core/contorno";
 import { corComOpacidade } from "../../core/cor";
 import { renderTextoCanvas } from "../../core/renderTextoCanvas";
 import { raioEfetivoRetangulo, tracarRetanguloArredondado, tracarTriangulo } from "../../core/formaArredondada";
 import { contornosArredondados, fundosDosCards } from "../../core/fundosDoCard";
-import { resolveCardFieldDisplayText, type PreviewPage } from "../../core/reflow";
+import { elementosDoCard, formaNoCard, resolveCardFieldDisplayText, type PreviewPage } from "../../core/reflow";
 import { loadImage } from "@/lib/loadImage";
 import type { Faixa } from "../../core/agruparFaixas";
-import { camposDoCard, renderTabelaCanvas, tabelaDoCard } from "../../core/tabelaFaixas";
+import { renderTabelaCanvas } from "../../core/tabelaFaixas";
 import { fitImageOnCanvas, loadImageToCanvas } from "@/lib/fitImageOnCanvas";
 
 // 1000px ainda encolhia a página padrão (1240x1754) pra ~57% do
@@ -306,7 +306,7 @@ function CardTextField({
   const canvas = useMemo(
     () => renderTextCanvas(text, cfg, cardScale),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, cfg.fontSize, cfg.maxW, cfg.color, cfg.align, cfg.maxLines, cfg.fontWeight, cfg.fontFamily, cfg.contornoCor, cfg.contornoOpacidade, cfg.contornoEspessura, cardScale, fontsTick]
+    [text, cfg.fontSize, cfg.maxW, cfg.color, cfg.align, cfg.maxLines, cfg.fontWeight, cfg.fontFamily, cfg.contornoCor, cfg.contornoOpacidade, cfg.contornoEspessura, cfg.precoEstilo, cfg.precoNaBase, cardScale, fontsTick]
   );
   // Folga do contorno em volta do bitmap (ver renderTextCanvas), em px de card.
   const folga = margemContornoTexto(cfg, cardScale * STAGE_PIXEL_RATIO) / STAGE_PIXEL_RATIO;
@@ -601,7 +601,7 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
               const uniforme = linha.every((c) => c.cardTemplate === linha[0].cardTemplate);
               if (!uniforme) {
                 return linha.flatMap((card) =>
-                  formasVisiveis(card.cardTemplate.shapes).map((shape) => (
+                  elementosDoCard(card.cardTemplate, card.product).formas.map((shape) => (
                     <PreviewCardShape
                       key={`${card.product.id}-${shape.id}`}
                       shape={shape}
@@ -617,12 +617,16 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
               const template = linha[0].cardTemplate;
               return formasVisiveis(template.shapes).flatMap((shape, si) => {
                 const encostaNaBorda = shape.type === "retangulo" && !contornoAtivo(shape) && shape.x + shape.w >= cardTemplateAtual.gutterX - 0.5;
-                if (touchingX && encostaNaBorda && linha.length > 1) {
+                // Uma faixa só quando todos os cards da linha têm a forma na mesma altura.
+                const nosCards = linha.map((card) => formaNoCard(card, shape.id));
+                const iguais = nosCards.every((s) => s !== null && s.y === nosCards[0]!.y);
+                if (touchingX && encostaNaBorda && linha.length > 1 && iguais) {
+                  const forma = nosCards[0]!;
                   const primeiro = linha[0];
                   const ultimo = linha[linha.length - 1];
                   const x0 = ORIGIN + (margens.left + primeiro.x + shape.x * cardScale) * scale;
                   const x1 = ORIGIN + (margens.left + ultimo.x + shape.x * cardScale + shape.w * cardScale) * scale;
-                  const yTop = ORIGIN + (margens.top + y + shape.y * cardScale) * scale;
+                  const yTop = ORIGIN + (margens.top + y + forma.y * cardScale) * scale;
                   return [
                     <Rect
                       key={`${li}-${si}`}
@@ -636,16 +640,21 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
                     />,
                   ];
                 }
-                return linha.map((card) => (
-                  <PreviewCardShape
-                    key={`${card.product.id}-${shape.id}`}
-                    shape={shape}
-                    originX={margens.left + card.x}
-                    originY={margens.top + card.y}
-                    scale={scale}
-                    cardScale={cardScale}
-                  />
-                ));
+                return linha.flatMap((card, ci) => {
+                  const forma = nosCards[ci];
+                  return forma ? (
+                    <PreviewCardShape
+                      key={`${card.product.id}-${shape.id}`}
+                      shape={forma}
+                      originX={margens.left + card.x}
+                      originY={margens.top + card.y}
+                      scale={scale}
+                      cardScale={cardScale}
+                    />
+                  ) : (
+                    []
+                  );
+                });
               });
             });
           })()}
@@ -659,17 +668,16 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
             const originX = margens.left + card.x;
             const originY = margens.top + card.y;
 
-            const visiveis = camposDoCard(cardTemplate, card.product);
-            const campos = CARD_FIELD_DEFS.filter((d) => visiveis.includes(d.key)).map((def) => {
-              const cfg = cardTemplate.layout[def.key];
-              if (!cfg) return null;
-              const key = `${card.product.id}-${def.key}`;
+            const elementos = elementosDoCard(cardTemplate, card.product);
+            const campos = elementos.campos.map(({ key, cfg }) => {
+              const def = CARD_FIELD_DEFS.find((d) => d.key === key)!;
+              const chave = `${card.product.id}-${def.key}`;
               if (def.type === "image") {
                 const imgCfg = cfg as CardImageElementConfig;
                 if (!card.product.fotoUrl) {
                   return (
                     <Rect
-                      key={key}
+                      key={chave}
                       x={ORIGIN + (originX + imgCfg.x * page.cardScale) * scale}
                       y={ORIGIN + (originY + imgCfg.y * page.cardScale) * scale}
                       width={imgCfg.w * page.cardScale * scale}
@@ -683,7 +691,7 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
                 }
                 return (
                   <CardPhotoField
-                    key={key}
+                    key={chave}
                     fotoUrl={card.product.fotoUrlPreview ?? card.product.fotoUrl}
                     imgCfg={imgCfg}
                     originX={originX}
@@ -698,7 +706,7 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
               if (!text) return null;
               return (
                 <CardTextField
-                  key={key}
+                  key={chave}
                   cfg={textCfg}
                   text={text}
                   originX={originX}
@@ -712,7 +720,7 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
 
             // Textos livres (adicionados à mão no card-molde) — texto fixo, por
             // cima dos campos.
-            const textos = listarTextosVisiveis(cardTemplate.layout)
+            const textos = elementos.textos
               .filter((t) => t.text)
               .map((t) => (
                 <CardTextField
@@ -727,7 +735,7 @@ export default function PreviewPageCanvas({ page, paginaLargura, paginaAltura, n
                 />
               ));
             // Tabela por cima de tudo, no lugar dos preços.
-            const cfgTabela = tabelaDoCard(cardTemplate, card.product);
+            const cfgTabela = elementos.tabela;
             const tabela = cfgTabela ? (
               <CardTableField
                 key={`${card.product.id}-tabela`}

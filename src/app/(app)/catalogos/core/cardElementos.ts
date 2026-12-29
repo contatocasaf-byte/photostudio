@@ -41,7 +41,8 @@ export function alturaCaixaTexto(cfg: Pick<CardTextElementConfig, "maxLines" | "
 export function tamanhoDoElemento(cfg: Partial<CardTextElementConfig & { w: number }>): { w: number; h: number } {
   // Tabela de quantidades: altura do exemplo do editor (cabeçalho + 3 faixas).
   if (cfg.tabela && typeof cfg.maxW === "number" && typeof cfg.fontSize === "number") {
-    return { w: cfg.maxW, h: Math.round(cfg.fontSize * 1.7 * (cfg.tabela.cabecalho ? 4 : 3)) };
+    const linha = cfg.tabela.alturaLinha ?? cfg.fontSize * 1.7;
+    return { w: cfg.maxW, h: Math.round(linha * (cfg.tabela.cabecalho ? 4 : 3)) };
   }
   if (typeof cfg.maxW === "number" && typeof cfg.fontSize === "number") {
     return { w: cfg.maxW, h: alturaCaixaTexto({ maxLines: cfg.maxLines ?? 1, fontSize: cfg.fontSize, h: cfg.h }) };

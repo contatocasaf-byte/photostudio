@@ -17,6 +17,15 @@ function escalarCfg<T extends object>(cfg: T, k: number): T {
     const v = copia[chave];
     if (typeof v === "number") copia[chave] = v * k;
   }
+  // Medidas em px que moram dentro das opções da tabela de quantidades.
+  if (copia.tabela) {
+    const tabela = { ...(copia.tabela as Record<string, unknown>) };
+    for (const chave of ["tamanhoTitulo", "alturaLinha"]) {
+      const v = tabela[chave];
+      if (typeof v === "number") tabela[chave] = v * k;
+    }
+    copia.tabela = tabela;
+  }
   return copia as T;
 }
 

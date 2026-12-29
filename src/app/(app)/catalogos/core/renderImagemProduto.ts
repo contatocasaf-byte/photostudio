@@ -8,20 +8,19 @@
 // carregamento de imagem assíncrono e não dá pra saber quando terminou; aqui cada
 // passo espera o seu, e 400 imagens saem uma atrás da outra sem montar nada na tela.
 // Os textos usam o MESMO desenhista da visualização (renderTextoCanvas).
-import { CARD_FIELD_DEFS, formasVisiveis, type CardImageElementConfig, type CardTextElementConfig } from "./cardConfig";
-import { listarTextosVisiveis } from "./cardElementos";
+import { CARD_FIELD_DEFS, type CardImageElementConfig, type CardTextElementConfig } from "./cardConfig";
 import { contornoResolvido, margemContornoTexto, tracoDoEstilo, type ContornoResolvido } from "./contorno";
 import { corComOpacidade } from "./cor";
 import { escalarCardTemplate } from "./escalarCard";
 import { raioEfetivoRetangulo, tracarRetanguloArredondado, tracarTriangulo } from "./formaArredondada";
 import { contornosArredondados, fundosDosCards } from "./fundosDoCard";
 import { PAGE_FIELD_DEFS, substitutePlaceholders, type Margens, type PageImageElementConfig, type PageTextElementConfig } from "./pageConfig";
-import { calcularAlturaCard, resolveCardFieldDisplayText, type CardTemplateInput, type PageTemplateInput, type PreviewPage } from "./reflow";
+import { calcularAlturaCard, elementosDoCard, resolveCardFieldDisplayText, type CardTemplateInput, type PageTemplateInput, type PreviewPage } from "./reflow";
 import { renderTextoCanvas } from "./renderTextoCanvas";
 import { fitImageOnCanvas, loadImageToCanvas } from "@/lib/fitImageOnCanvas";
 import { loadImage } from "@/lib/loadImage";
 import type { ProductRow } from "../produtos/actions";
-import { camposDoCard, renderTabelaCanvas, tabelaDoCard } from "./tabelaFaixas";
+import { renderTabelaCanvas } from "./tabelaFaixas";
 
 // Os textos são desenhados em bitmap com o dobro da resolução e reduzidos ao
 // colar (mesma ideia da visualização: traço fino de letra estreita não some).
@@ -327,7 +326,8 @@ export async function renderizarImagemProduto(sessao: SessaoImagens, item: ItemI
     ctx.restore();
   }
 
-  for (const forma of formasVisiveis(molde.shapes)) {
+  const elementos = elementosDoCard(molde, product);
+  for (const forma of elementos.formas) {
     desenharForma(ctx, {
       tipo: forma.type,
       x: ox + forma.x,
@@ -343,10 +343,8 @@ export async function renderizarImagemProduto(sessao: SessaoImagens, item: ItemI
 
   // Campos do card (foto e textos do produto) e, por cima, os textos livres.
   let fotoFalhou = false;
-  const visiveis = camposDoCard(molde, product);
-  for (const def of CARD_FIELD_DEFS.filter((d) => visiveis.includes(d.key))) {
-    const cfg = molde.layout[def.key];
-    if (!cfg) continue;
+  for (const { key, cfg } of elementos.campos) {
+    const def = CARD_FIELD_DEFS.find((d) => d.key === key)!;
     if (def.type === "image") {
       // Produto sem foto: o campo simplesmente não aparece (nada de quadro tracejado
       // numa imagem pronta).
@@ -359,10 +357,10 @@ export async function renderizarImagemProduto(sessao: SessaoImagens, item: ItemI
     const texto = resolveCardFieldDisplayText(def.key, textCfg, product);
     if (texto) desenharTexto(ctx, textCfg, texto, ox, oy);
   }
-  for (const t of listarTextosVisiveis(molde.layout)) {
+  for (const t of elementos.textos) {
     if (t.text) desenharTexto(ctx, t, t.text, ox, oy);
   }
-  const cfgTabela = tabelaDoCard(molde, product);
+  const cfgTabela = elementos.tabela;
   if (cfgTabela) {
     const tabela = renderTabelaCanvas(cfgTabela, product.faixas!, 1, PR_TEXTO);
     ctx.drawImage(tabela.canvas, ox + cfgTabela.x, oy + cfgTabela.y, tabela.largura, tabela.altura);

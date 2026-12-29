@@ -48,7 +48,7 @@ export function renderTextoCanvas(
   if (
     "precoEstilo" in cfg &&
     cfg.precoEstilo === "destacado" &&
-    desenharPrecoDestacado(ctx, text, cfg.fontFamily ?? DEFAULT_FONT_FAMILY, cfg.fontWeight, fontSize, maxW, m, m, cfg.color, cfg.align, 8 * pixelRatio, contorno)
+    desenharPrecoDestacado(ctx, text, cfg.fontFamily ?? DEFAULT_FONT_FAMILY, cfg.fontWeight, fontSize, maxW, m, m, cfg.color, cfg.align, 8 * pixelRatio, contorno, "precoNaBase" in cfg && cfg.precoNaBase)
   ) {
     return canvas;
   }

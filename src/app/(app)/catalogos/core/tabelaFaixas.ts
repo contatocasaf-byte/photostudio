@@ -29,6 +29,9 @@ export type TabelaOpcoes = {
   // Linha da maior quantidade (melhor preço) em negrito e com outra cor.
   destacarMelhor: boolean;
   corDestaque: string;
+  // px do card. Ausentes = automáticos (títulos 85% da fonte, linha 1,7x).
+  tamanhoTitulo?: number;
+  alturaLinha?: number;
 };
 
 export function defaultTabelaOpcoes(): TabelaOpcoes {
@@ -134,7 +137,7 @@ export function montarTabela(cfg: CardTextElementConfig, faixas: Faixa[], medir:
       peso: "bold" as const,
       cor: op.corTextoCabecalho,
       fundo: op.corCabecalho,
-      escala: 0.85,
+      escala: op.tamanhoTitulo ? op.tamanhoTitulo / cfg.fontSize : 0.85,
     });
   }
 
@@ -148,14 +151,16 @@ export function montarTabela(cfg: CardTextElementConfig, faixas: Faixa[], medir:
   const total = naturais.reduce((a, b) => a + b, 0);
   const k = Math.min(1, cfg.maxW / total);
   const fonte = cfg.fontSize * k;
-  const alturaLinha = fonte * ALTURA_DA_LINHA;
+  // Altura pedida (encolhe junto com a fonte), nunca menor que o texto da linha.
+  const alturas = linhas.map((l) => Math.max((op.alturaLinha ?? cfg.fontSize * ALTURA_DA_LINHA) * k, fonte * l.escala * 1.3));
   const larguras = naturais.map((n) => (n * cfg.maxW) / total);
 
   const retangulos: RetanguloTabela[] = [];
   const textos: TextoTabela[] = [];
   const vao = Math.max(0.5, fonte * 0.08); // fresta entre as linhas
+  let y = cfg.y;
   linhas.forEach((linha, i) => {
-    const y = cfg.y + i * alturaLinha;
+    const alturaLinha = alturas[i];
     retangulos.push({ x: cfg.x, y, w: cfg.maxW, h: alturaLinha - vao, cor: linha.fundo });
     let x = cfg.x;
     linha.celulas.forEach((texto, c) => {
@@ -174,9 +179,10 @@ export function montarTabela(cfg: CardTextElementConfig, faixas: Faixa[], medir:
       });
       x += larguras[c];
     });
+    y += alturaLinha;
   });
 
-  return { retangulos, textos, altura: linhas.length * alturaLinha };
+  return { retangulos, textos, altura: y - cfg.y };
 }
 
 // Bitmap da tabela inteira (mesma ideia de renderTextoCanvas): `contentScale` é
